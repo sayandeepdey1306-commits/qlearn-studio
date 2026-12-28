@@ -210,6 +210,7 @@ export interface AlgorithmVerifyResult {
     bob_counts: Record<string, number>;
     observed_p0: number;
     expected_p0: number;
+    uncompute_p0?: number;
     abs_error: number;
     dynamic_feed_forward: boolean;
   } | null;

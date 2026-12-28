@@ -28,6 +28,7 @@ from app.models.models import (
     UserProgress,
 )
 from app.quantum.algorithms import ALGORITHMS_CATALOG
+from app.quantum.impact_qaoa import IMPACT_SCENARIOS
 
 router = APIRouter(tags=["Impact, Passport & Faculty"])
 
@@ -161,7 +162,7 @@ def get_impact_metrics(db: Session = Depends(get_db)):
             "quizzes": db.query(Quiz).count(),
             "challenges": db.query(Challenge).count(),
             "algorithms": len(ALGORITHMS_CATALOG),
-            "impact_scenarios": 3,
+            "impact_scenarios": len(IMPACT_SCENARIOS),
         },
         "sdg_alignment": [
             {

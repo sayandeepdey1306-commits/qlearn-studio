@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, CheckCircle2, Cpu, Play, SkipBack, SkipForward, Sliders, XCircle } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "@/lib/api";
+import { getReferenceAlgorithm, type ReferenceAlgorithm } from "@/lib/referenceAlgorithms";
 import type {
   AlgorithmDetail,
   AlgorithmVerifyResult,
@@ -19,6 +20,8 @@ export default function AlgorithmDetailPage() {
   const params = useParams<{ slug: string }>();
   const slug = params?.slug;
   const [alg, setAlg] = useState<AlgorithmDetail | null>(null);
+  const [refAlg, setRefAlg] = useState<ReferenceAlgorithm | null>(null);
+  const [depthTab, setDepthTab] = useState<"tldr" | "intuition" | "technical" | "math">("intuition");
   const [simId, setSimId] = useState<string | undefined>(undefined);
   const [simResult, setSimResult] = useState<SimulationResult | null>(null);
   const [stepIdx, setStepIdx] = useState(0);
@@ -32,6 +35,20 @@ export default function AlgorithmDetailPage() {
 
   useEffect(() => {
     if (!slug) return;
+    setAlg(null);
+    setRefAlg(null);
+    setSimId(undefined);
+    setSimResult(null);
+    setVerifyRes(null);
+    setOptRes(null);
+    setStepIdx(0);
+    setError(null);
+    setDepthTab("intuition");
+    const refMatch = getReferenceAlgorithm(slug);
+    if (refMatch) {
+      setRefAlg(refMatch);
+      return;
+    }
     api
       .getAlgorithm(slug)
       .then((res) => setAlg(res))
@@ -86,7 +103,129 @@ export default function AlgorithmDetailPage() {
     }
   };
 
-  if (error && !alg) return <p className="rounded-md border border-err/25 bg-err-soft p-3 text-sm text-err">{error}</p>;
+  if (error && !alg && !refAlg) {
+    return <p className="rounded-md border border-err/25 bg-err-soft p-3 text-sm text-err">{error}</p>;
+  }
+
+  if (refAlg) {
+    const tabContent =
+      depthTab === "tldr"
+        ? refAlg.tldr
+        : depthTab === "intuition"
+        ? refAlg.intuition
+        : depthTab === "technical"
+        ? refAlg.technical
+        : refAlg.mathematics;
+    return (
+      <div className="space-y-7">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+          <Link href="/algorithms" className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-accent">
+            <ArrowLeft className="h-3.5 w-3.5" /> Back to algorithms
+          </Link>
+          <span className="rounded border border-line bg-subtle px-2 py-0.5 font-mono text-[10.5px] text-ink-muted">
+            Reference Guide · {refAlg.starter_circuit ? "Starter IR Included" : "Conceptual"}
+          </span>
+        </div>
+
+        <section className="space-y-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1.5">
+              <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-accent">
+                {refAlg.category} · {refAlg.qubits} qubits · {refAlg.difficulty}
+              </p>
+              <h1 className="text-3xl font-semibold tracking-tight text-ink">{refAlg.title}</h1>
+              <p className="max-w-2xl text-sm text-ink-muted">{refAlg.summary}</p>
+            </div>
+            {refAlg.starter_circuit && (
+              <Link
+                href={`/circuit-lab?load=${encodeURIComponent(JSON.stringify(refAlg.starter_circuit))}`}
+                className="sci-btn-primary px-3.5 py-2 text-xs"
+              >
+                <Cpu className="h-3.5 w-3.5" /> Open starter circuit in Lab
+              </Link>
+            )}
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+            <div className="space-y-5">
+              <div className="sci-panel overflow-hidden">
+                <div className="flex flex-wrap gap-1 border-b border-line bg-rail px-3 py-2">
+                  {(
+                    [
+                      ["tldr", "TL;DR"],
+                      ["intuition", "Intuition"],
+                      ["technical", "Technical"],
+                      ["math", "Mathematics"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setDepthTab(id)}
+                      className={`rounded px-2.5 py-1 text-xs font-medium transition ${
+                        depthTab === id ? "bg-subtle text-ink border border-line" : "text-ink-muted hover:text-ink border border-transparent"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <p
+                  className={`p-5 text-sm leading-relaxed ${
+                    depthTab === "math" ? "font-mono text-xs text-ink" : "text-ink-muted"
+                  }`}
+                >
+                  {tabContent}
+                </p>
+              </div>
+
+              <div className="grid gap-4 border-y border-line py-4 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <h2 className="font-mono text-[10.5px] uppercase tracking-wider text-ink-subtle">Problem solved</h2>
+                  <p className="text-xs leading-relaxed text-ink-muted">{refAlg.problem_statement}</p>
+                </div>
+                <div className="space-y-1">
+                  <h2 className="font-mono text-[10.5px] uppercase tracking-wider text-ink-subtle">Classical vs. quantum</h2>
+                  <p className="text-xs leading-relaxed text-ink-muted">{refAlg.classical_vs_quantum}</p>
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                <h2 className="text-sm font-semibold text-ink">Step-by-step circuit overview</h2>
+                <ol className="space-y-1.5 text-xs text-ink-muted">
+                  {refAlg.steps_walkthrough.map((st, idx) => (
+                    <li key={idx} className="flex gap-2.5 rounded-md border border-line bg-surface px-3 py-2">
+                      <span className="font-mono text-[11px] text-accent">{idx + 1}.</span>
+                      <span>{st}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              <p className="rounded-md border border-warn/25 bg-warn-soft px-3.5 py-2.5 text-xs text-warn">
+                <strong>Limitations:</strong> {refAlg.limitations}
+              </p>
+            </div>
+
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <h2 className="font-mono text-[10.5px] uppercase tracking-wider text-ink-subtle">Reference Qiskit Snippet</h2>
+                <pre className="overflow-x-auto rounded-md border border-line bg-code p-4 font-mono text-xs leading-relaxed text-code-fg">
+                  {refAlg.code_snippet}
+                </pre>
+              </div>
+              <MentorDrawer
+                circuit={refAlg.starter_circuit}
+                compact
+                defaultQuestion={`Explain ${refAlg.title} step by step and how it compares classically.`}
+              />
+            </div>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   if (!alg) return <p className="text-sm text-ink-muted">Loading algorithm…</p>;
 
   const steps = simResult?.steps;
@@ -190,16 +329,43 @@ export default function AlgorithmDetailPage() {
               </div>
             </div>
 
-            <div className="space-y-2">
-              <h2 className="font-serif text-xl font-semibold text-ink">Walkthrough</h2>
-              <p className="text-[15px] leading-[1.7] text-ink-muted">{alg.beginner_explanation}</p>
-            </div>
-
-            <div className="space-y-1.5 border-l-2 border-accent pl-4">
-              <h2 className="font-mono text-[11px] font-medium uppercase tracking-wider text-accent">
-                Mathematical intuition
-              </h2>
-              <p className="font-mono text-xs leading-relaxed text-ink">{alg.math_intuition}</p>
+            <div className="sci-panel overflow-hidden">
+              <div className="flex flex-wrap gap-1 border-b border-line bg-rail px-3 py-2">
+                {(
+                  [
+                    ["tldr", "TL;DR"],
+                    ["intuition", "Intuition"],
+                    ["technical", "Technical"],
+                    ["math", "Mathematics"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setDepthTab(id)}
+                    className={`rounded px-2.5 py-1 text-xs font-medium transition ${
+                      depthTab === id
+                        ? "border border-line bg-subtle text-ink"
+                        : "border border-transparent text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p
+                className={`p-4 text-sm leading-relaxed ${
+                  depthTab === "math" ? "font-mono text-xs text-ink" : "text-ink-muted"
+                }`}
+              >
+                {depthTab === "tldr"
+                  ? alg.summary
+                  : depthTab === "intuition"
+                  ? alg.beginner_explanation
+                  : depthTab === "technical"
+                  ? `${alg.problem_statement} Expected output: ${alg.expected_output.interpretation}`
+                  : alg.math_intuition}
+              </p>
             </div>
           </div>
 

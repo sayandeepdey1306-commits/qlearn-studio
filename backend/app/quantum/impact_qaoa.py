@@ -137,7 +137,7 @@ def solve_impact_scenario_qaoa(
                 w = float(e["weight"])
                 u, v = int(e["u"]), int(e["v"])
                 qc.cx(u, v)
-                qc.rz(-g * w * 0.5, v)
+                qc.rz(-g * w, v)
                 qc.cx(u, v)
             for q in range(n):
                 qc.rx(2.0 * b, q)
@@ -149,8 +149,8 @@ def solve_impact_scenario_qaoa(
         history.append({"iteration": len(history) + 1, "value": round(val, 5)})
         return -val
 
-    # Deterministic multi-seed start to avoid poor local plateau on weighted graphs
-    x0 = np.concatenate([np.full(p, 0.45), np.full(p, 0.35)])
+    # Exact RZ(-gamma * w) phase matches exp(-i * gamma * H_C); scale initial gamma accordingly
+    x0 = np.concatenate([np.full(p, 0.225), np.full(p, 0.35)])
     with acquire_simulation_slot(timeout=3.0):
         res = minimize(
             _objective,

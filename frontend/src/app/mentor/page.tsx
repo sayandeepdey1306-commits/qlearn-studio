@@ -16,7 +16,7 @@ export default function MentorPage() {
           Step-by-step explanations grounded on real Circuit IR and Qiskit Aer outputs at Beginner, Intermediate, or Advanced depth across 5 languages. QT never fabricates unexecuted simulation results.
         </p>
       </header>
-      <MentorDrawer defaultQuestion="Why does a qubit exist in superposition, and how it differs from a classical coin?" />
+      <MentorDrawer defaultQuestion="Why does a qubit exist in superposition, and how does it differ from a classical coin?" />
     </div>
   );
 }

@@ -21,6 +21,7 @@ export default function ImpactLabPage() {
   const [loading, setLoading] = useState(true);
   const [solving, setSolving] = useState(false);
   const [result, setResult] = useState<ImpactSolveResult | null>(null);
+  const [solvedDepth, setSolvedDepth] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -47,6 +48,7 @@ export default function ImpactLabPage() {
     try {
       const res = await api.solveImpactCase(selectedSlug, { depth_p: depthP, max_iter: 60 });
       setResult(res);
+      setSolvedDepth(depthP);
     } catch (err) {
       setError(err instanceof Error ? err.message : "QAOA optimization failed.");
     } finally {
@@ -263,6 +265,11 @@ export default function ImpactLabPage() {
                   </div>
                 ) : (
                   <>
+                    {solvedDepth !== null && solvedDepth !== depthP && (
+                      <p className="rounded-md border border-warn/30 bg-warn-soft px-3 py-2 text-xs text-warn">
+                        Showing previous run at <strong>p = {solvedDepth}</strong>. Click <strong>Solve with Qiskit QAOA</strong> to recompute at <strong>p = {depthP}</strong>.
+                      </p>
+                    )}
                     <div className="grid grid-cols-2 overflow-hidden rounded-md border border-line sm:grid-cols-4">
                       {[
                         { label: "QAOA Expected", value: result.expected_cut_value.toFixed(2), tone: "text-accent" },
