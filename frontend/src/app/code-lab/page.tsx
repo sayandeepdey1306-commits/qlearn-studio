@@ -341,7 +341,7 @@ export default function CodeLabPage() {
 
             {rightTab === "results" &&
               (simResult ? (
-                <SimulationResults result={simResult} />
+                <SimulationResults result={simResult} compact />
               ) : (
                 <div className="rounded-md border border-dashed border-line-strong bg-canvas p-6 text-center text-xs text-ink-muted">
                   Click <strong>Run code</strong> to simulate the parsed circuit on Qiskit Aer.

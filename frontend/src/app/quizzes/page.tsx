@@ -43,16 +43,34 @@ export default function QuizzesPage() {
   const [challengeErrors, setChallengeErrors] = useState<Record<string, string | null>>({});
   const [verifyingSlug, setVerifyingSlug] = useState<string | null>(null);
   const [showHint, setShowHint] = useState<Record<string, boolean>>({});
+  const [loading, setLoading] = useState(true);
+  const [quizzesError, setQuizzesError] = useState<string | null>(null);
+  const [challengesError, setChallengesError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const loadAssessments = async () => {
+    setLoading(true);
+    setQuizzesError(null);
+    setChallengesError(null);
+    const [qRes, cRes] = await Promise.allSettled([api.getQuizzes(), api.getChallenges()]);
+    if (qRes.status === "fulfilled") {
+      setQuizzes(qRes.value.quizzes);
+      setSelectedQuiz((prev) =>
+        prev ? qRes.value.quizzes.find((q) => q.slug === prev.slug) || qRes.value.quizzes[0] || null : qRes.value.quizzes[0] || null
+      );
+    } else {
+      setQuizzesError(qRes.reason instanceof Error ? qRes.reason.message : "Failed to load quizzes.");
+    }
+    if (cRes.status === "fulfilled") {
+      setChallenges(cRes.value.challenges);
+    } else {
+      setChallengesError(cRes.reason instanceof Error ? cRes.reason.message : "Failed to load challenges.");
+    }
+    setLoading(false);
+  };
+
   useEffect(() => {
-    Promise.all([api.getQuizzes(), api.getChallenges()])
-      .then(([qRes, cRes]) => {
-        setQuizzes(qRes.quizzes);
-        setChallenges(cRes.challenges);
-        if (qRes.quizzes.length > 0) setSelectedQuiz(qRes.quizzes[0]);
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load quizzes."));
+    void loadAssessments();
   }, []);
 
   const handleSubmitQuiz = async () => {
@@ -205,6 +223,20 @@ export default function QuizzesPage() {
 
       {/* Linear split: compact topic list on left + focused question panel on right */}
       {mode === "quizzes" && (
+        quizzesError && quizzes.length === 0 ? (
+          <div className="sci-panel flex flex-wrap items-center justify-between gap-3 border-err/30 bg-err-soft p-5 text-xs text-err" role="alert">
+            <span>{quizzesError}</span>
+            <button type="button" onClick={() => void loadAssessments()} className="sci-btn-secondary px-3 py-1.5 text-xs text-ink">
+              Retry
+            </button>
+          </div>
+        ) : loading && quizzes.length === 0 ? (
+          <p className="py-6 text-sm text-ink-muted">Loading quizzes…</p>
+        ) : quizzes.length === 0 ? (
+          <div className="sci-panel p-6 text-center text-xs text-ink-muted">
+            No quizzes are available right now.
+          </div>
+        ) : (
         <div className="grid gap-5 lg:grid-cols-[240px_1fr]">
           <aside className="space-y-1">
             <p className="px-2 pb-1 text-[10px] font-medium uppercase tracking-wider text-ink-subtle">
@@ -403,10 +435,25 @@ export default function QuizzesPage() {
             </div>
           )}
         </div>
+        )
       )}
 
       {/* Hands-on circuit challenges */}
       {mode === "challenges" && (
+        challengesError && challenges.length === 0 ? (
+          <div className="sci-panel flex flex-wrap items-center justify-between gap-3 border-err/30 bg-err-soft p-5 text-xs text-err" role="alert">
+            <span>{challengesError}</span>
+            <button type="button" onClick={() => void loadAssessments()} className="sci-btn-secondary px-3 py-1.5 text-xs text-ink">
+              Retry
+            </button>
+          </div>
+        ) : loading && challenges.length === 0 ? (
+          <p className="py-6 text-sm text-ink-muted">Loading challenges…</p>
+        ) : challenges.length === 0 ? (
+          <div className="sci-panel p-6 text-center text-xs text-ink-muted">
+            No circuit challenges are available right now.
+          </div>
+        ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {challenges.map((ch) => {
             const fb = challengeFeedback[ch.slug];
@@ -620,6 +667,7 @@ export default function QuizzesPage() {
             );
           })}
         </div>
+        )
       )}
     </div>
   );

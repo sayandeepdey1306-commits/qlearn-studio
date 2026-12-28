@@ -16,11 +16,13 @@ import BlochSphere3D from "@/components/BlochSphere3D";
 export function BlochSphereMini({ vec }: { vec: BlochVector }) {
   return (
     <div className="rounded-md border border-line bg-surface p-2.5 text-center">
-      <div className="mb-1 flex items-center justify-between text-[11px]">
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <span className="font-mono font-semibold text-ink">q{vec.qubit}</span>
         <span
-          className={`font-mono text-[10px] font-medium ${
-            vec.entangled ? "text-warn" : "text-ok"
+          className={`shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium ${
+            vec.entangled
+              ? "border-warn/30 bg-warn-soft text-warn"
+              : "border-ok/30 bg-ok-soft text-ok"
           }`}
         >
           {vec.entangled ? "Entangled" : "Pure"}
@@ -67,7 +69,13 @@ const tooltipStyle = {
   fontSize: "12px",
 };
 
-export default function SimulationResults({ result }: { result: SimulationResult }) {
+export default function SimulationResults({
+  result,
+  compact = false,
+}: {
+  result: SimulationResult;
+  compact?: boolean;
+}) {
   const [showAllStates, setShowAllStates] = useState(false);
   const maxBars = showAllStates ? 256 : 16;
   const safeShots = result.shots > 0 ? result.shots : 1;
@@ -306,7 +314,13 @@ export default function SimulationResults({ result }: { result: SimulationResult
           <h3 className="text-xs font-semibold text-ink">Reduced Bloch spheres (partial trace)</h3>
           <span className="text-[11px] text-ink-subtle">Drag to rotate</span>
         </div>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div
+          className={
+            compact
+              ? "grid grid-cols-1 gap-2.5"
+              : "grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+          }
+        >
           {result.bloch_vectors.map((vec) => (
             <BlochSphereMini key={vec.qubit} vec={vec} />
           ))}

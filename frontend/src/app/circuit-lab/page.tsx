@@ -740,7 +740,7 @@ function CircuitLabContent() {
   return (
     <div className="flex flex-col">
       {/* Compact Utility-First Top Toolbar (Zero marketing hero above the canvas) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-3 py-2 sm:px-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-3 pb-2.5 pt-4 sm:px-4">
         <div className="flex flex-wrap items-center gap-1.5">
           <h1 className="mr-2 font-sans text-sm font-semibold text-ink">Circuit Lab</h1>
           <button
@@ -1458,7 +1458,7 @@ function CircuitLabContent() {
                   </button>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
                 {activeStep.bloch_vectors.map((vec) => (
                   <BlochSphereMini key={vec.qubit} vec={vec} />
                 ))}
@@ -1500,7 +1500,7 @@ function CircuitLabContent() {
           <div className="sci-scroll flex-1 overflow-y-auto p-3.5">
             {rightTab === "results" ? (
               simResult ? (
-                <SimulationResults result={simResult} />
+                <SimulationResults result={simResult} compact />
               ) : (
                 <div className="space-y-2 rounded-md border border-dashed border-line-strong bg-canvas p-6 text-center text-xs text-ink-muted">
                   <p className="font-medium text-ink">No simulation executed yet</p>

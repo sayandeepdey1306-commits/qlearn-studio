@@ -93,27 +93,47 @@ async function apiFetch<T>(path: string, options: RequestInit = {}, timeoutMs = 
     ...(options.headers as Record<string, string> | undefined),
   };
 
-  let res: Response;
+  const method = (options.method || "GET").toUpperCase();
+  const maxAttempts = method === "GET" ? 2 : 1;
+  let res: Response | null = null;
+
   try {
-    res = await fetch(`${API_BASE}${path}`, {
-      ...options,
-      headers,
-      credentials: "include",
-      signal: controller.signal,
-    });
-  } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      if (callerAborted && !timedOut) {
-        throw new ApiError("Request cancelled.", 0, { errorCode: "USER_ABORTED" });
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        res = await fetch(`${API_BASE}${path}`, {
+          ...options,
+          headers,
+          credentials: "include",
+          signal: controller.signal,
+        });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          if (callerAborted && !timedOut) {
+            throw new ApiError("Request cancelled.", 0, { errorCode: "USER_ABORTED" });
+          }
+          throw new ApiError("Request timed out. Please retry.", 408, { errorCode: "TIMEOUT" });
+        }
+        if (attempt < maxAttempts) {
+          await new Promise((resolve) => setTimeout(resolve, 800));
+          continue;
+        }
+        throw new ApiError("Unable to reach QLearn AI backend. Check your connection.", 0, { errorCode: "NETWORK_ERROR" });
       }
-      throw new ApiError("Request timed out. Please retry.", 408, { errorCode: "TIMEOUT" });
+      if (attempt < maxAttempts && (res.status === 502 || res.status === 503 || res.status === 530)) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        continue;
+      }
+      break;
     }
-    throw new ApiError("Unable to reach QLearn AI backend. Check your connection.", 0, { errorCode: "NETWORK_ERROR" });
   } finally {
     clearTimeout(timer);
     if (callerSignal) {
       callerSignal.removeEventListener("abort", onCallerAbort);
     }
+  }
+
+  if (!res) {
+    throw new ApiError("Unable to reach QLearn AI backend. Check your connection.", 0, { errorCode: "NETWORK_ERROR" });
   }
 
   if (!res.ok) {

@@ -8,13 +8,21 @@ import type { ImpactMetrics } from "@/lib/types";
 
 export default function ImpactTelemetryPage() {
   const [data, setData] = useState<ImpactMetrics | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadMetrics = () => {
+    setLoading(true);
+    setError(null);
     api
       .getImpactMetrics()
       .then(setData)
-      .catch((err) => setError(err instanceof Error ? err.message : "Could not load live telemetry."));
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not load live telemetry."))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadMetrics();
   }, []);
 
   return (
@@ -32,14 +40,17 @@ export default function ImpactTelemetryPage() {
       </header>
 
       {error && (
-        <p className="rounded-md border border-err/30 bg-err-soft px-4 py-3 text-xs text-err" role="alert">
-          {error}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-err/30 bg-err-soft px-4 py-3 text-xs text-err" role="alert">
+          <span>{error}</span>
+          <button type="button" onClick={loadMetrics} className="sci-btn-secondary px-3 py-1.5 text-xs text-ink">
+            Retry
+          </button>
+        </div>
       )}
 
-      {!data ? (
+      {loading && !data ? (
         <p className="text-sm text-ink-muted">Querying live database telemetry...</p>
-      ) : (
+      ) : !data ? null : (
         <>
           <section className="space-y-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">

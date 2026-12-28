@@ -260,8 +260,10 @@ export default function ImpactLabPage() {
 
                 {!result || result.scenario.slug !== selectedSlug ? (
                   <div className="flex h-64 items-center justify-center rounded-md border border-dashed border-line-strong bg-subtle p-6 text-center text-xs leading-relaxed text-ink-muted">
-                    Select <strong className="mx-1 font-medium text-ink">Solve with Qiskit QAOA</strong> to run COBYLA variational optimization over the weighted MaxCut cost Hamiltonian for{" "}
-                    <strong className="mx-1 font-medium text-ink">{activeScenario.title}</strong>.
+                    <p className="max-w-md">
+                      Select <strong className="font-medium text-ink">Solve with Qiskit QAOA</strong> to run COBYLA variational optimization over the weighted MaxCut cost Hamiltonian for{" "}
+                      <strong className="font-medium text-ink">{activeScenario.title}</strong>.
+                    </p>
                   </div>
                 ) : (
                   <>

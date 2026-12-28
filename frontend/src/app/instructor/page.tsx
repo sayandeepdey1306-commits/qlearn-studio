@@ -20,7 +20,10 @@ export default function InstructorConsolePage() {
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
 
-  useEffect(() => {
+  const loadAnalytics = () => {
+    setLoading(true);
+    setStatusMsg(null);
+    setErrorCode(null);
     api
       .getInstructorAnalytics()
       .then(setData)
@@ -33,6 +36,10 @@ export default function InstructorConsolePage() {
         }
       })
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadAnalytics();
   }, []);
 
   const handleExportCsv = async () => {
@@ -82,7 +89,7 @@ export default function InstructorConsolePage() {
     return <p className="py-6 text-sm text-ink-muted">Checking educator authorization...</p>;
   }
 
-  if (errorCode === 401 || errorCode === 403 || !data) {
+  if (errorCode === 401 || errorCode === 403) {
     return (
       <div className="sci-panel mx-auto my-8 max-w-lg space-y-4 p-8 text-center">
         <Lock className="mx-auto h-8 w-8 text-warn" />
@@ -90,14 +97,35 @@ export default function InstructorConsolePage() {
         <p className="text-sm leading-relaxed text-ink-muted">
           {statusMsg || "This view is restricted to authorized instructor or admin accounts (RBAC enforced on FastAPI)."}
         </p>
-        <p className="rounded-md border border-line bg-subtle p-3 text-xs leading-relaxed text-ink-muted">
-          In local development/demo environments, a seeded faculty account (
-          <code className="font-mono text-ink">instructor@qlearn.ai</code>) is available via{" "}
-          <code className="font-mono text-ink">DEMO_INSTRUCTOR_PASSWORD</code>. Students cannot self-elevate to instructor role.
-        </p>
+        {process.env.NODE_ENV === "development" && (
+          <p className="rounded-md border border-line bg-subtle p-3 text-xs leading-relaxed text-ink-muted">
+            In local development/demo environments, a seeded faculty account (
+            <code className="font-mono text-ink">instructor@qlearn.ai</code>) is available via{" "}
+            <code className="font-mono text-ink">DEMO_INSTRUCTOR_PASSWORD</code>. Students cannot self-elevate to instructor role.
+          </p>
+        )}
         <Link href="/auth" className="sci-btn-primary px-5 py-2 text-xs">
           Sign In with Faculty Account
         </Link>
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="sci-panel mx-auto my-8 max-w-lg space-y-4 border-err/30 bg-err-soft p-8 text-center" role="alert">
+        <h1 className="font-serif text-2xl font-semibold text-ink">Faculty Classroom Console</h1>
+        <p className="text-sm leading-relaxed text-err">
+          {statusMsg || "Unable to reach the QLearn AI backend right now. Please try again."}
+        </p>
+        <div className="flex flex-wrap justify-center gap-2">
+          <button type="button" onClick={loadAnalytics} className="sci-btn-primary px-5 py-2 text-xs">
+            Retry
+          </button>
+          <Link href="/auth" className="sci-btn-secondary px-5 py-2 text-xs">
+            Sign In
+          </Link>
+        </div>
       </div>
     );
   }
