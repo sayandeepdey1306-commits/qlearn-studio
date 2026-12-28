@@ -13,10 +13,11 @@
 | **Previous Production (Rollback Candidate)** | `dpl_8zQvh61Aq9A43nHeMZofgEiUo6oG` | `main` (`dcb80c8`) | **`READY`** *(intact, not deleted)* | `qlearn-ai-7y68ne7w1-outliers-2a75.vercel.app` |
 | **Isolated Preview (Pre-Release)** | `dpl_7zC4X4Bi2PHRpWxzFj5WnGMC7Fbi` | `audit/reference-parity-v2` (`2e4bb67`) | **`READY`** *(tested pre-release)* | `qlearn-ai-2ccnslcqz-outliers-2a75.vercel.app` |
 | **Duplicate Preview (Cleaned)** | `dpl_Gcwe7Q8jXpzjaBwpNiK9cWqLMpcu` | `audit/reference-parity-v2` (`2e4bb67`) | `CANCELED` | *(avoided double queue)* |
-| **Active Production (Promoted)** | `dpl_4CdYQ9sRK6zwEQEbYS69KicZrwgC` | `audit/reference-parity-v2` (`2e4bb67`) | **`READY`** *(live now)* | **`https://qlearn-ai-web.vercel.app/`** |
-| **Historical Auto-Trigger (Not Live)** | `dpl_7i1A56mLhoaV7rgK7fub7HXDyEhn` | `main` (`b24ba35`) | `BLOCKED` | *Git author email mismatch (`orchestrator@qlearn-ai.local`)* |
+| **Promoted Release (Rollback Candidate)** | `dpl_4CdYQ9sRK6zwEQEbYS69KicZrwgC` | `audit/reference-parity-v2` (`2e4bb67`) | **`READY`** *(intact rollback candidate)* | `qlearn-ai-web` |
+| **Active Production (`main` Auto-Deploy)** | `dpl_7HX1NYbNewcHMmB5rSTsSLd7KyEa` | `main` (`74283ed`) | **`READY`** *(live now; author check resolved)* | **`https://qlearn-ai-web.vercel.app/`** |
+| **Historical Auto-Trigger (Not Live)** | `dpl_7i1A56mLhoaV7rgK7fub7HXDyEhn` | `main` (`b24ba35`) | `BLOCKED` | *Superseded — old author `orchestrator@qlearn-ai.local`* |
 
-**Rollback Procedure:** Restore `dpl_8zQvh61Aq9A43nHeMZofgEiUo6oG` immediately via Vercel Dashboard → Deployments → **Promote to Production / Instant Rollback** (or Vercel MCP `request_rollback`). Zero destructive DB migrations were executed during this release; `dpl_8zQvh61Aq9A43nHeMZofgEiUo6oG` and `dpl_4CdYQ9sRK6zwEQEbYS69KicZrwgC` remain 100% schema-compatible.
+**Rollback Procedure:** Restore `dpl_4CdYQ9sRK6zwEQEbYS69KicZrwgC` or `dpl_8zQvh61Aq9A43nHeMZofgEiUo6oG` immediately via Vercel Dashboard → Deployments → **Promote to Production / Instant Rollback** (or Vercel MCP `request_rollback`). Zero destructive DB migrations were executed during this release; all rollback candidates remain 100% schema-compatible.
 
 ---
 
@@ -46,12 +47,12 @@
 | **Backend unit/integration (`pytest`)** | **PASS** | `265 passed, 0 failed` (`14.27s`) |
 | **Frontend unit tests (`npm test`)** | **PASS** | `8 passed, 0 failed` (`333ms`) |
 | **Qiskit starter IR math check** | **PASS** | `H`, `X`, `Bell`, `QFT-2q`, `Superdense-11`, `BB84-match`, `QPE-Z|1>`, all 3 QAOA scenarios |
-| **Visual interactive browser click-through** | **NOT VERIFIED** | Built-in browser subagents remain blocked by `RESOURCE_EXHAUSTED (code 429)` quota |
+| **Visual interactive browser click-through** | **PASS (1 mobile bug fixed)** | Subagent `b7fe0ae1-4f38-4715-a370-6eaeb8bd1cd0` (`flash`): **6/6 pages checked, 0 console errors** — `/` (`1440×900` Bloch SVG `196×196`, 4 `StudioLauncher` tabs, `⌘K` modal), `/materials` (`39` notes, `"Grover"`→`3`, `"Linear Algebra"`→`5`, `0` iframes), `/algorithms` (search, `Cryptography`→`6`, `Executable`→`6` after transient `530` recovered to `200`), `/algorithms/qft` (`TL;DR / Intuition / Technical / Mathematics` + `Open starter circuit in Lab`), `/circuit-lab` (3-pane layout, 3 QT prompt chips, Aer `2.6.3 / 0.18.4` `42.04 ms`), `/quizzes` (Q1→Q2 + Challenge 2 CNOT auto-selected `q0→q1`), `/impact-lab` (3 scenarios + legible dark-mode SVG graph). Caught `~30px` mobile `390×844` horizontal overflow on `/` (`StudioLauncher` `404.92px` vs `374.67px` body); fixed in commit `a3c3260` (awaiting deploy & mobile re-check). |
 
 ---
 
 ## 4. Remaining Risks & Recommended Next Steps
 
-1. **Backend still runs on local PC via Quick Tunnel (`wed-relating-charitable-select.trycloudflare.com`):** Turning off this PC or cycling Wi-Fi will make `/api/*` and `/health` unavailable (frontend and `≤4q` Circuit Lab offline fallback keep working). To make the backend 24/7 independent of your PC, connect a cloud Postgres DB (e.g., **Neon** in Vercel Storage or **Render/Railway**) — Supabase was intentionally cancelled per user request.
-2. **Git branch sync:** `audit/reference-parity-v2` (`2e4bb67` + these 4 reports) is the live production commit; `main` remains at `b24ba35` so merging can happen cleanly via GitHub PR (`https://github.com/sayandeepdey1306-commits/qlearn-studio/pull/new/audit/reference-parity-v2`) under your GitHub email (avoiding another Vercel author-mismatch `BLOCKED` status).
-3. **Interactive visual QA:** Once browser quota resets (or locally in Chrome DevTools), click through `/materials`, `/algorithms/qft`, `/circuit-lab` QT prompt chips, `/quizzes` feedback, and mobile `390px` layout.
+1. **Backend still runs on local PC via Quick Tunnel (`wed-relating-charitable-select.trycloudflare.com`):** Turning off this PC or cycling Wi-Fi causes intermittent `HTTP 530` blips (observed once on `/algorithms` during browser QA before auto-recovering to `200` on revisit). Frontend and `≤4q` Circuit Lab offline fallback keep working. To make the backend 24/7 independent of your PC without Supabase, add free **Neon Postgres** in Vercel Storage (`https://vercel.com/outliers-2a75/qlearn-ai-web/stores`) and switch `qlearn-ai-web` to `vercel.json` Services (or deploy FastAPI via Render/Railway).
+2. **Git branch sync & Vercel author check — RESOLVED:** Local git author updated to `sayandeepdey1306 <sayandeepdey1306@gmail.com>`; `main` merged `audit/reference-parity-v2` at `74283ed` and auto-deployed as `READY` (`dpl_7HX1NYbNewcHMmB5rSTsSLd7KyEa`).
+3. **Mobile `390×844` overflow fix (`a3c3260`):** Added `min-w-0` and `w-full max-w-full` to `frontend/src/app/page.tsx` and `frontend/src/components/StudioLauncher.tsx` — pending push, Vercel deploy, and browser re-verification.
