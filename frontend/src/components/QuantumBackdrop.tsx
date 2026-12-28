@@ -1,188 +1,233 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-
-interface Particle {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  r: number;
-  color: string;
-  alpha: number;
-}
+import * as THREE from "three";
 
 export default function QuantumBackdrop() {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const container = containerRef.current;
+    if (!container) return;
 
     const prefersReduced =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    let width = window.innerWidth;
-    let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 1.75);
-    let rafId = 0;
-    let t = 0;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: "high-performance",
+      });
+    } catch {
+      return;
+    }
 
-    const isLight = () => document.documentElement.classList.contains("light");
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(
+      52,
+      Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight),
+      0.1,
+      140
+    );
+    camera.position.set(0, 0, 28);
 
-    const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 1.75);
-      canvas.width = Math.max(1, Math.floor(width * dpr));
-      canvas.height = Math.max(1, Math.floor(height * dpr));
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const setSize = () => {
+      const w = Math.max(1, window.innerWidth);
+      const h = Math.max(1, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
     };
+    setSize();
 
-    resize();
+    renderer.setClearColor(0x000000, 0);
+    renderer.domElement.className = "block h-full w-full";
+    container.appendChild(renderer.domElement);
 
-    const palette = ["#22d3ee", "#8b5cf6", "#10b981", "#e2e8f0"];
-    const count = Math.min(64, Math.max(28, Math.floor((width * height) / 28000)));
-    const particles: Particle[] = Array.from({ length: count }, (_, i) => ({
-      x: ((i * 197.3) % 1000) / 1000 * width,
-      y: ((i * 421.7) % 1000) / 1000 * height,
-      vx: (((i * 37) % 100) / 100 - 0.5) * 0.18,
-      vy: (((i * 53) % 100) / 100 - 0.5) * 0.16,
-      r: 0.9 + (i % 3) * 0.55,
-      color: palette[i % palette.length],
-      alpha: 0.25 + (i % 5) * 0.11,
-    }));
+    // Fine, dense 3D voxel cube nebula (matched to reference depth & readability)
+    const COUNT = 1150;
+    const geometry = new THREE.BoxGeometry(0.36, 0.36, 0.36);
+    const material = new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
 
-    const drawFrame = () => {
-      const light = isLight();
-      ctx.clearRect(0, 0, width, height);
+    const mesh = new THREE.InstancedMesh(geometry, material, COUNT);
+    scene.add(mesh);
 
-      // Base midnight-navy / light scientific gradient
-      const baseGrad = ctx.createLinearGradient(0, 0, width, height);
-      if (light) {
-        baseGrad.addColorStop(0, "#f4f8fc");
-        baseGrad.addColorStop(0.55, "#eef3fb");
-        baseGrad.addColorStop(1, "#f2f5fb");
+    const darkColors = [
+      new THREE.Color("#0ea5e9"), // sky blue
+      new THREE.Color("#38bdf8"), // bright sky
+      new THREE.Color("#7c3aed"), // violet
+      new THREE.Color("#a855f7"), // purple
+      new THREE.Color("#2dd4bf"), // teal
+      new THREE.Color("#34d399"), // emerald
+      new THREE.Color("#312e81"), // deep indigo
+    ];
+    const lightColors = [
+      new THREE.Color("#0284c7"),
+      new THREE.Color("#38bdf8"),
+      new THREE.Color("#7c3aed"),
+      new THREE.Color("#0d9488"),
+      new THREE.Color("#059669"),
+      new THREE.Color("#6366f1"),
+    ];
+
+    const seeds = Array.from({ length: COUNT }, (_, i) => {
+      // Deterministic pseudo-random distribution creating dense diagonal cloud + deep depth layers
+      const s1 = Math.sin(i * 12.9898) * 43758.5453;
+      const r1 = s1 - Math.floor(s1);
+      const s2 = Math.sin(i * 78.233 + 1.7) * 24634.6345;
+      const r2 = s2 - Math.floor(s2);
+      const s3 = Math.sin(i * 39.425 + 4.3) * 19532.1234;
+      const r3 = s3 - Math.floor(s3);
+      const s4 = Math.sin(i * 93.11 + 8.9) * 32411.981;
+      const r4 = s4 - Math.floor(s4);
+
+      const band = i % 3;
+      let x: number;
+      let y: number;
+      let z: number;
+
+      if (band === 0) {
+        // Dense curved cloud spanning upper-right to lower-left
+        const u = (r1 - 0.5) * 48;
+        const spread = (r2 - 0.5) * 24;
+        x = u + 4;
+        y = u * 0.24 + spread * 0.9;
+        z = -24 + r3 * 30;
+      } else if (band === 1) {
+        // Wide ambient scatter field
+        x = (r1 - 0.5) * 62;
+        y = (r2 - 0.5) * 40;
+        z = -40 + r3 * 44;
       } else {
-        baseGrad.addColorStop(0, "#060a16");
-        baseGrad.addColorStop(0.45, "#070b1a");
-        baseGrad.addColorStop(1, "#0b1024");
-      }
-      ctx.fillStyle = baseGrad;
-      ctx.fillRect(0, 0, width, height);
-
-      // Radial aurora glows (teal, violet, emerald)
-      const glows = light
-        ? [
-            { x: width * 0.72, y: height * 0.2, r: Math.max(width, height) * 0.42, c: "rgba(6, 182, 212, 0.11)" },
-            { x: width * 0.32, y: height * 0.55, r: Math.max(width, height) * 0.38, c: "rgba(124, 58, 237, 0.08)" },
-            { x: width * 0.62, y: height * 0.85, r: Math.max(width, height) * 0.35, c: "rgba(16, 185, 129, 0.07)" },
-          ]
-        : [
-            { x: width * 0.72, y: height * 0.18, r: Math.max(width, height) * 0.48, c: "rgba(6, 182, 212, 0.18)" },
-            { x: width * 0.28, y: height * 0.52, r: Math.max(width, height) * 0.45, c: "rgba(109, 40, 217, 0.2)" },
-            { x: width * 0.62, y: height * 0.86, r: Math.max(width, height) * 0.4, c: "rgba(16, 185, 129, 0.14)" },
-          ];
-      for (const g of glows) {
-        const rg = ctx.createRadialGradient(g.x, g.y, 0, g.x, g.y, g.r);
-        rg.addColorStop(0, g.c);
-        rg.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = rg;
-        ctx.fillRect(0, 0, width, height);
+        // Mid-ground crystalline cluster behind hero cards
+        x = (r1 - 0.5) * 36 + (r4 > 0.5 ? 6 : -4);
+        y = (r2 - 0.5) * 26;
+        z = -30 + r3 * 24;
       }
 
-      // Diagonal faint cryo-beam ray
-      ctx.save();
-      ctx.translate(width * 0.58, height * 0.34);
-      ctx.rotate(-0.18 + Math.sin(t * 0.15) * 0.02);
-      const beam = ctx.createLinearGradient(0, -height, 0, height);
-      beam.addColorStop(0, "rgba(6,182,212,0)");
-      beam.addColorStop(0.5, light ? "rgba(2,132,199,0.06)" : "rgba(56,189,248,0.07)");
-      beam.addColorStop(1, "rgba(16,185,129,0)");
-      ctx.fillStyle = beam;
-      ctx.fillRect(-26, -height * 0.7, 52, height * 1.4);
-      ctx.restore();
+      return {
+        x,
+        y,
+        z,
+        scale: 0.3 + r4 * 0.95,
+        rx: r1 * Math.PI,
+        ry: r2 * Math.PI,
+        vx: (r3 - 0.5) * 0.28,
+        vy: (r4 - 0.5) * 0.22,
+        rotSpeed: 0.15 + r4 * 0.55,
+        phase: r1 * Math.PI * 2,
+        colorIdx: i,
+      };
+    });
 
-      // Subtle concentric Bloch orbital arcs
-      const ox = width * 0.52;
-      const oy = height * 0.46;
-      const minDim = Math.min(width, height);
-      ctx.save();
-      ctx.translate(ox, oy);
-      for (let i = 0; i < 4; i++) {
-        ctx.save();
-        ctx.rotate(-0.35 + i * 0.42 + t * (0.018 * (i % 2 === 0 ? 1 : -1)));
-        ctx.beginPath();
-        ctx.ellipse(0, 0, minDim * (0.38 + i * 0.16), minDim * (0.14 + i * 0.075), 0, 0, Math.PI * 2);
-        ctx.strokeStyle =
-          i % 2 === 0
-            ? light
-              ? "rgba(2, 132, 199, 0.11)"
-              : "rgba(56, 189, 248, 0.12)"
-            : light
-            ? "rgba(109, 40, 217, 0.09)"
-            : "rgba(139, 92, 246, 0.11)";
-        ctx.lineWidth = i === 0 ? 1.25 : 0.9;
-        ctx.stroke();
-        ctx.restore();
+    const applyTheme = () => {
+      const light = document.documentElement.classList.contains("light");
+      const palette = light ? lightColors : darkColors;
+      material.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
+      material.opacity = light ? 0.085 : 0.24;
+      material.needsUpdate = true;
+      for (let i = 0; i < COUNT; i++) {
+        mesh.setColorAt(i, palette[seeds[i].colorIdx % palette.length]);
       }
-      ctx.restore();
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    };
+    applyTheme();
 
-      // Sparse drifting quantum particles
-      for (const p of particles) {
-        if (!prefersReduced) {
-          p.x += p.vx;
-          p.y += p.vy;
-          if (p.x < -10) p.x = width + 10;
-          if (p.x > width + 10) p.x = -10;
-          if (p.y < -10) p.y = height + 10;
-          if (p.y > height + 10) p.y = -10;
-        }
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.globalAlpha = light ? p.alpha * 0.45 : p.alpha;
-        ctx.fillStyle = p.color === "#e2e8f0" && light ? "#0284c7" : p.color;
-        ctx.fill();
+    const dummy = new THREE.Object3D();
+    let mouseX = 0;
+    let mouseY = 0;
+    let smoothX = 0;
+    let smoothY = 0;
+    let rafId = 0;
+    const clock = new THREE.Clock();
+
+    const renderFrame = (elapsed: number) => {
+      smoothX += (mouseX - smoothX) * 0.04;
+      smoothY += (mouseY - smoothY) * 0.04;
+
+      camera.position.x = smoothX * 2.2;
+      camera.position.y = smoothY * 1.6;
+      camera.lookAt(0, 0, -6);
+
+      mesh.rotation.y = elapsed * 0.032;
+      mesh.rotation.x = Math.sin(elapsed * 0.024) * 0.08;
+
+      for (let i = 0; i < COUNT; i++) {
+        const s = seeds[i];
+        const driftX = s.x + Math.sin(elapsed * 0.18 + s.phase) * 0.7;
+        const driftY = s.y + Math.cos(elapsed * 0.16 + s.phase) * 0.7;
+        const pulse = s.scale * (0.88 + 0.18 * Math.sin(elapsed * 0.8 + s.phase));
+        dummy.position.set(driftX, driftY, s.z);
+        dummy.rotation.set(
+          s.rx + elapsed * s.rotSpeed * 0.35,
+          s.ry + elapsed * s.rotSpeed * 0.45,
+          0
+        );
+        dummy.scale.setScalar(pulse);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
       }
-      ctx.globalAlpha = 1;
+      mesh.instanceMatrix.needsUpdate = true;
+      renderer.render(scene, camera);
     };
 
-    const loop = () => {
-      t += 0.016;
-      drawFrame();
+    const animate = () => {
+      renderFrame(clock.getElapsedTime());
       if (!prefersReduced) {
-        rafId = window.requestAnimationFrame(loop);
+        rafId = window.requestAnimationFrame(animate);
       }
+    };
+
+    const onMouseMove = (e: MouseEvent) => {
+      mouseX = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+      mouseY = -(e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
     };
 
     const onResize = () => {
-      resize();
-      if (prefersReduced) drawFrame();
+      setSize();
+      if (prefersReduced) renderFrame(0);
     };
+
+    window.addEventListener("mousemove", onMouseMove, { passive: true });
     window.addEventListener("resize", onResize);
 
     const observer = new MutationObserver(() => {
-      if (prefersReduced) drawFrame();
+      applyTheme();
+      if (prefersReduced) renderFrame(0);
     });
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 
-    loop();
+    animate();
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("resize", onResize);
       observer.disconnect();
+      geometry.dispose();
+      material.dispose();
+      mesh.dispose();
+      renderer.dispose();
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
     };
   }, []);
 
   return (
-    <canvas
-      ref={canvasRef}
+    <div
+      ref={containerRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 h-full w-full print:hidden"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden print:hidden"
     />
   );
 }

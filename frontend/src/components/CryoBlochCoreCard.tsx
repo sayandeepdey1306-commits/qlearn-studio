@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
 
 interface C {
   re: number;
@@ -35,7 +36,6 @@ function applySingleGate(state: [C, C], gate: "I" | "H" | "X" | "S" | "Z"): [C, 
 function blochFromState([a, b]: [C, C]): { x: number; y: number; z: number; p0: number; p1: number } {
   const p0 = a.re * a.re + a.im * a.im;
   const p1 = b.re * b.re + b.im * b.im;
-  // 2 * a* * b
   const prodRe = a.re * b.re + a.im * b.im;
   const prodIm = a.re * b.im - a.im * b.re;
   return { x: 2 * prodRe, y: 2 * prodIm, z: p0 - p1, p0, p1 };
@@ -55,243 +55,322 @@ function formatKet([a, b]: [C, C]): string {
 }
 
 export default function CryoBlochCoreCard() {
-  // Start at |+⟩ = (|0⟩ + |1⟩)/√2 so the card always mounts populated and vibrant
   const [state, setState] = useState<[C, C]>([
     { re: SQRT2_INV, im: 0 },
     { re: SQRT2_INV, im: 0 },
   ]);
   const [lastGate, setLastGate] = useState<"I" | "H" | "X" | "S" | "Z">("H");
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const targetVecRef = useRef({ x: 1, y: 0, z: 0 });
-  const currVecRef = useRef({ x: 1, y: 0, z: 0 });
-  const orbitRef = useRef({ yaw: 0.58, pitch: 0.34, targetYaw: 0.58, targetPitch: 0.34 });
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const targetVecRef = useRef(new THREE.Vector3(1, 0, 0));
+  const orbitRef = useRef({ tx: 0, ty: 0 });
+  const redrawRef = useRef<(() => void) | null>(null);
 
   const b = blochFromState(state);
   const p0Pct = Math.round(b.p0 * 100);
   const p1Pct = 100 - p0Pct;
-  targetVecRef.current = { x: b.x, y: b.y, z: b.z };
+  // Map Bloch (x=front, y=right, z=up) to Three.js (x=right, y=up, z=front)
+  targetVecRef.current.set(b.y, b.z, b.x).normalize();
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    redrawRef.current?.();
+  }, [state]);
+
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
 
     const prefersReduced =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    const size = 250;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = size * dpr;
-    canvas.height = size * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: "high-performance",
+      });
+    } catch {
+      return;
+    }
 
-    const cx = size / 2;
-    const cy = size / 2;
-    const r = size * 0.33;
+    const width = Math.max(240, container.clientWidth || 320);
+    const height = 250;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(width, height);
+    renderer.setClearColor(0x000000, 0);
+    renderer.domElement.className = "block h-[250px] w-full cursor-grab active:cursor-grabbing";
+    container.appendChild(renderer.domElement);
 
-    const dots = Array.from({ length: 56 }, (_, i) => ({
-      angle: (i / 56) * Math.PI * 2,
-      rad: r * (1.06 + (i % 5) * 0.08),
-      yOff: (((i * 29) % 100) / 100 - 0.5) * r * 1.4,
-      speed: 0.004 + (i % 4) * 0.0018,
-      color: i % 3 === 0 ? "#10b981" : i % 3 === 1 ? "#22d3ee" : "#a78bfa",
-    }));
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
+    camera.position.set(0, 0.25, 4.35);
 
-    let rafId = 0;
-    let phase = 0;
+    const root = new THREE.Group();
+    scene.add(root);
 
-    const project = (vx: number, vy: number, vz: number, yaw: number, pitch: number): [number, number] => {
-      const cyw = Math.cos(yaw);
-      const syw = Math.sin(yaw);
-      const cp = Math.cos(pitch);
-      const sp = Math.sin(pitch);
-      const x1 = vy * cyw - vx * syw;
-      const y1 = vx * cyw + vy * syw;
-      return [cx + x1 * r, cy - (vz * cp - y1 * sp) * r];
-    };
+    // Dense sky-blue wireframe Bloch sphere
+    const sphereGeo = new THREE.SphereGeometry(1.06, 22, 16);
+    const sphereMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.28,
+    });
+    const sphere = new THREE.Mesh(sphereGeo, sphereMat);
+    root.add(sphere);
 
-    const draw = () => {
+    // Inner subtle translucent fill
+    const coreGeo = new THREE.SphereGeometry(1.03, 28, 20);
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0x0c4a6e,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+    });
+    root.add(new THREE.Mesh(coreGeo, coreMat));
+
+    // Bright cyan equator ring
+    const eqGeo = new THREE.TorusGeometry(1.07, 0.014, 12, 80);
+    const eqMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.85,
+    });
+    const eqRing = new THREE.Mesh(eqGeo, eqMat);
+    eqRing.rotation.x = Math.PI / 2;
+    root.add(eqRing);
+
+    // Tilted purple/magenta orbital ring
+    const purpleGeo = new THREE.TorusGeometry(1.36, 0.022, 12, 90);
+    const purpleMat = new THREE.MeshBasicMaterial({
+      color: 0xa855f7,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const purpleRing = new THREE.Mesh(purpleGeo, purpleMat);
+    purpleRing.rotation.set(Math.PI * 0.36, -0.22, Math.PI * 0.18);
+    root.add(purpleRing);
+
+    // Bright emerald outer halo ring
+    const greenGeo = new THREE.TorusGeometry(1.42, 0.012, 10, 96);
+    const greenMat = new THREE.MeshBasicMaterial({
+      color: 0x34d399,
+      transparent: true,
+      opacity: 0.72,
+    });
+    const greenRing = new THREE.Mesh(greenGeo, greenMat);
+    greenRing.rotation.set(0.18, 0.42, 0);
+    root.add(greenRing);
+
+    // Orthogonal thin axis lines
+    const axisMat = new THREE.LineBasicMaterial({
+      color: 0x94a3b8,
+      transparent: true,
+      opacity: 0.38,
+    });
+    const axisGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-1.2, 0, 0),
+      new THREE.Vector3(1.2, 0, 0),
+      new THREE.Vector3(0, -1.2, 0),
+      new THREE.Vector3(0, 1.2, 0),
+      new THREE.Vector3(0, 0, -1.2),
+      new THREE.Vector3(0, 0, 1.2),
+    ]);
+    root.add(new THREE.LineSegments(axisGeo, axisMat));
+
+    // Statevector arrow (emerald shaft + cone)
+    const vecGroup = new THREE.Group();
+    const shaftGeo = new THREE.CylinderGeometry(0.024, 0.024, 0.9, 12);
+    shaftGeo.translate(0, 0.45, 0);
+    const tipGeo = new THREE.ConeGeometry(0.068, 0.18, 16);
+    tipGeo.translate(0, 0.96, 0);
+    const vecMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+    vecGroup.add(new THREE.Mesh(shaftGeo, vecMat));
+    vecGroup.add(new THREE.Mesh(tipGeo, vecMat));
+    root.add(vecGroup);
+
+    // Floating micro-particle cloud around the sphere
+    const pCount = 120;
+    const pPos = new Float32Array(pCount * 3);
+    const pColors = new Float32Array(pCount * 3);
+    const cList = [
+      new THREE.Color("#38bdf8"),
+      new THREE.Color("#34d399"),
+      new THREE.Color("#a855f7"),
+    ];
+    for (let i = 0; i < pCount; i++) {
+      const a = Math.sin(i * 19.7) * 43758.5;
+      const r1 = a - Math.floor(a);
+      const b2 = Math.sin(i * 47.3 + 2.1) * 19453.2;
+      const r2 = b2 - Math.floor(b2);
+      const c3 = Math.sin(i * 81.9 + 5.7) * 28419.4;
+      const r3 = c3 - Math.floor(c3);
+      const rad = 1.25 + r1 * 0.72;
+      const theta = r2 * Math.PI * 2;
+      const phi = Math.acos(2 * r3 - 1);
+      pPos[i * 3] = rad * Math.sin(phi) * Math.cos(theta);
+      pPos[i * 3 + 1] = rad * Math.cos(phi) * 0.85;
+      pPos[i * 3 + 2] = rad * Math.sin(phi) * Math.sin(theta);
+      const col = cList[i % 3];
+      pColors[i * 3] = col.r;
+      pColors[i * 3 + 1] = col.g;
+      pColors[i * 3 + 2] = col.b;
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
+    pGeo.setAttribute("color", new THREE.BufferAttribute(pColors, 3));
+    const pMat = new THREE.PointsMaterial({
+      size: 0.048,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.78,
+    });
+    const points = new THREE.Points(pGeo, pMat);
+    root.add(points);
+
+    const applyTheme = () => {
       const light = document.documentElement.classList.contains("light");
-      phase += prefersReduced ? 0 : 0.015;
+      sphereMat.color.setHex(light ? 0x0284c7 : 0x38bdf8);
+      sphereMat.opacity = light ? 0.24 : 0.28;
+      coreMat.opacity = light ? 0.06 : 0.14;
+      eqMat.color.setHex(light ? 0x0284c7 : 0x38bdf8);
+      purpleMat.color.setHex(light ? 0x7c3aed : 0xa855f7);
+      greenMat.color.setHex(light ? 0x059669 : 0x34d399);
+      vecMat.color.setHex(light ? 0x059669 : 0x34d399);
+      pMat.opacity = light ? 0.55 : 0.78;
+    };
+    applyTheme();
 
-      // Smooth vector & camera damping
-      const cv = currVecRef.current;
-      const tv = targetVecRef.current;
-      cv.x += (tv.x - cv.x) * 0.16;
-      cv.y += (tv.y - cv.y) * 0.16;
-      cv.z += (tv.z - cv.z) * 0.16;
+    const currentVec = targetVecRef.current.clone();
+    const up = new THREE.Vector3(0, 1, 0);
+    const quat = new THREE.Quaternion();
+    let rafId = 0;
+    const clock = new THREE.Clock();
 
-      const orb = orbitRef.current;
-      orb.yaw += (orb.targetYaw - orb.yaw) * 0.12;
-      orb.pitch += (orb.targetPitch - orb.pitch) * 0.12;
-      const yaw = orb.yaw + (prefersReduced ? 0 : phase * 0.12);
-      const pitch = orb.pitch;
-
-      ctx.clearRect(0, 0, size, size);
-
-      // Ambient glow under sphere
-      const halo = ctx.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 1.45);
-      halo.addColorStop(0, light ? "rgba(6,182,212,0.12)" : "rgba(6,182,212,0.16)");
-      halo.addColorStop(0.55, light ? "rgba(124,58,237,0.06)" : "rgba(124,58,237,0.1)");
-      halo.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = halo;
-      ctx.fillRect(0, 0, size, size);
-
-      // Outer orbit halo particles
-      for (const d of dots) {
-        const ang = d.angle + phase * d.speed * 14;
-        const px = cx + Math.cos(ang) * d.rad;
-        const py = cy + Math.sin(ang) * (d.rad * 0.34) + d.yOff * 0.55;
-        ctx.beginPath();
-        ctx.arc(px, py, 1.05, 0, Math.PI * 2);
-        ctx.globalAlpha = light ? 0.3 : 0.45;
-        ctx.fillStyle = d.color;
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-
-      // Wireframe sphere latitudes & longitudes
-      ctx.strokeStyle = light ? "rgba(2,132,199,0.18)" : "rgba(56,189,248,0.2)";
-      ctx.lineWidth = 0.85;
-      for (const lat of [-0.6, -0.3, 0, 0.3, 0.6]) {
-        const rad = Math.sqrt(1 - lat * lat);
-        ctx.beginPath();
-        for (let i = 0; i <= 40; i++) {
-          const a = (i / 40) * Math.PI * 2;
-          const [px, py] = project(Math.cos(a) * rad, Math.sin(a) * rad, lat, yaw, pitch);
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.stroke();
-      }
-      for (let m = 0; m < 6; m++) {
-        const phi = (m / 6) * Math.PI;
-        ctx.beginPath();
-        for (let i = 0; i <= 40; i++) {
-          const th = (i / 40) * Math.PI * 2;
-          const [px, py] = project(
-            Math.sin(th) * Math.cos(phi),
-            Math.sin(th) * Math.sin(phi),
-            Math.cos(th),
-            yaw,
-            pitch
-          );
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.stroke();
+    const drawFrame = (t: number) => {
+      currentVec.lerp(targetVecRef.current, prefersReduced ? 1 : 0.14);
+      if (currentVec.lengthSq() > 0.0001) {
+        quat.setFromUnitVectors(up, currentVec.clone().normalize());
+        vecGroup.quaternion.copy(quat);
       }
 
-      // Highlighted equator ring
-      ctx.beginPath();
-      for (let i = 0; i <= 48; i++) {
-        const a = (i / 48) * Math.PI * 2;
-        const [px, py] = project(Math.cos(a), Math.sin(a), 0, yaw, pitch);
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.strokeStyle = light ? "rgba(2,132,199,0.65)" : "rgba(6,182,212,0.75)";
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
+      root.rotation.y += ((0.45 + orbitRef.current.tx * 0.9 + (prefersReduced ? 0 : t * 0.18)) - root.rotation.y) * 0.1;
+      root.rotation.x += ((0.22 + orbitRef.current.ty * 0.55) - root.rotation.x) * 0.1;
 
-      // Tilted violet phase ring
-      ctx.beginPath();
-      for (let i = 0; i <= 48; i++) {
-        const a = (i / 48) * Math.PI * 2;
-        const [px, py] = project(Math.cos(a) * 1.18, Math.sin(a) * 0.45, Math.sin(a) * 0.85, yaw, pitch);
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.strokeStyle = light ? "rgba(109,40,217,0.45)" : "rgba(167,139,250,0.85)";
-      ctx.lineWidth = 1.8;
-      ctx.stroke();
+      purpleRing.rotation.z = Math.PI * 0.18 + (prefersReduced ? 0 : t * 0.26);
+      greenRing.rotation.y = 0.42 - (prefersReduced ? 0 : t * 0.14);
+      points.rotation.y = prefersReduced ? 0 : -t * 0.09;
 
-      // Statevector arrow
-      const [tipX, tipY] = project(cv.x, cv.y, cv.z, yaw, pitch);
-      ctx.save();
-      ctx.strokeStyle = light ? "#059669" : "#10b981";
-      ctx.shadowColor = "#10b981";
-      ctx.shadowBlur = light ? 0 : 12;
-      ctx.lineWidth = 2.6;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(tipX, tipY);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(tipX, tipY, 4.2, 0, Math.PI * 2);
-      ctx.fillStyle = light ? "#059669" : "#34d399";
-      ctx.fill();
-      ctx.restore();
+      renderer.render(scene, camera);
+    };
 
+    redrawRef.current = () => {
+      if (prefersReduced) drawFrame(0);
+    };
+
+    const animate = () => {
+      drawFrame(clock.getElapsedTime());
       if (!prefersReduced) {
-        rafId = window.requestAnimationFrame(draw);
+        rafId = window.requestAnimationFrame(animate);
       }
     };
 
-    draw();
+    const onResize = () => {
+      const w = Math.max(240, container.clientWidth || 320);
+      renderer.setSize(w, height);
+      camera.aspect = w / height;
+      camera.updateProjectionMatrix();
+      if (prefersReduced) drawFrame(0);
+    };
+    window.addEventListener("resize", onResize);
+
     const observer = new MutationObserver(() => {
-      if (prefersReduced) draw();
+      applyTheme();
+      if (prefersReduced) drawFrame(0);
     });
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+
+    animate();
+
     return () => {
+      redrawRef.current = null;
       window.cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", onResize);
       observer.disconnect();
+      sphereGeo.dispose();
+      sphereMat.dispose();
+      coreGeo.dispose();
+      coreMat.dispose();
+      eqGeo.dispose();
+      eqMat.dispose();
+      purpleGeo.dispose();
+      purpleMat.dispose();
+      greenGeo.dispose();
+      greenMat.dispose();
+      axisGeo.dispose();
+      axisMat.dispose();
+      shaftGeo.dispose();
+      tipGeo.dispose();
+      vecMat.dispose();
+      pGeo.dispose();
+      pMat.dispose();
+      renderer.dispose();
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
     };
   }, []);
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / rect.width - 0.5;
-    const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    orbitRef.current.targetYaw = 0.58 + nx * 1.4;
-    orbitRef.current.targetPitch = 0.34 - ny * 0.9;
+    orbitRef.current.tx = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
+    orbitRef.current.ty = ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 1.4;
+    redrawRef.current?.();
   };
 
   return (
-    <div className="sci-panel flex h-full min-w-0 flex-col justify-between gap-3 p-4 sm:p-5">
+    <div className="cryo-glass flex h-full min-w-0 flex-col justify-between gap-2.5 p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 font-mono text-[10.5px] font-medium uppercase tracking-wider text-ink-muted">
-          <span className="h-1.5 w-1.5 rounded-full bg-accent shadow-[0_0_8px_#06b6d4]" />
+          <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
           <span>3D Cryo Bloch Core</span>
         </div>
-        <span className="rounded-md border border-line-strong bg-subtle px-2 py-0.5 font-mono text-[10.5px] font-medium text-ok">
+        <span className="rounded border border-gold/30 bg-gold-soft px-2 py-0.5 font-mono text-[11px] font-medium text-gold">
           {formatKet(state)}
         </span>
       </div>
 
-      <div className="relative flex flex-1 flex-col items-center justify-center rounded-lg border border-line bg-canvas py-2">
-        <canvas
-          ref={canvasRef}
-          onPointerMove={handlePointerMove}
-          onPointerLeave={() => {
-            orbitRef.current.targetYaw = 0.58;
-            orbitRef.current.targetPitch = 0.34;
-          }}
-          className="h-[220px] w-[220px] cursor-grab sm:h-[240px] sm:w-[240px]"
-          aria-label="Interactive 3D Bloch sphere core"
-        />
-        <p className="px-3 pb-1 text-center font-mono text-[10px] text-ink-subtle">
+      {/* Directly on cryo-glass (no inner bordered box, matching reference) */}
+      <div
+        ref={mountRef}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={() => {
+          orbitRef.current.tx = 0;
+          orbitRef.current.ty = 0;
+        }}
+        className="relative flex min-h-[250px] flex-1 items-center justify-center"
+        aria-label="Interactive 3D Bloch sphere core"
+      >
+        <p className="pointer-events-none absolute bottom-1.5 left-0 right-0 text-center font-mono text-[10px] leading-snug text-ink-subtle">
           Move cursor to orbit · Click gate to rotate state
         </p>
       </div>
 
-      {/* Split probability bar + gate controls */}
-      <div className="space-y-2.5">
+      {/* Split probability bar + compact inline gate chips */}
+      <div className="space-y-2">
         <div className="space-y-1">
           <div className="flex items-center justify-between font-mono text-[11px]">
             <span className="text-accent">P(|0⟩) {p0Pct}%</span>
-            <span className="text-ok">P(|1⟩) {p1Pct}%</span>
+            <span className="text-gold">P(|1⟩) {p1Pct}%</span>
           </div>
-          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-subtle">
+          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-canvas/80">
             <div className="h-full bg-accent transition-all duration-300" style={{ width: `${p0Pct}%` }} />
-            <div className="h-full bg-ok transition-all duration-300" style={{ width: `${p1Pct}%` }} />
+            <div className="h-full bg-gold transition-all duration-300" style={{ width: `${p1Pct}%` }} />
           </div>
         </div>
 
-        <div className="grid grid-cols-5 gap-1.5">
+        <div className="flex flex-wrap gap-1.5 pt-1">
           {(["I", "H", "X", "S", "Z"] as const).map((g) => {
             const active = lastGate === g;
             return (
@@ -311,9 +390,9 @@ export default function CryoBlochCoreCard() {
                 }}
                 aria-label={g === "I" ? "Reset state to |0⟩" : `Apply ${g} gate`}
                 title={g === "I" ? "Reset state to |0⟩" : `Apply ${g} gate`}
-                className={`rounded-md border py-1.5 font-mono text-xs font-semibold transition ${
+                className={`rounded border px-2 py-1 font-mono text-[11px] font-medium transition ${
                   active
-                    ? "border-accent bg-accent-soft text-accent shadow-[0_0_10px_rgba(6,182,212,0.18)]"
+                    ? "border-accent bg-accent-soft text-accent"
                     : "border-line bg-subtle text-ink-muted hover:border-line-strong hover:text-ink"
                 }`}
               >
