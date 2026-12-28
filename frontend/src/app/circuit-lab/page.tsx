@@ -211,6 +211,7 @@ function CircuitLabContent() {
   const [templateChoice, setTemplateChoice] = useState("");
   const [loadedCircuitId, setLoadedCircuitId] = useState<string | null>(null);
   const [rightTab, setRightTab] = useState<"results" | "tutor">("results");
+  const [qtPrompt, setQtPrompt] = useState("Explain what my current circuit does and why it produces these probabilities.");
   const [noisePanelOpen, setNoisePanelOpen] = useState(false);
 
   // Undo / Redo history
@@ -655,7 +656,7 @@ function CircuitLabContent() {
     }, 350);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoSimulate, qubits, operations, measureAll, customMeasurements, shots, noiseEnabled, depol1q, depol2q, readoutErr]);
+  }, [autoSimulate, qubits, operations, measureAll, customMeasurements, explicitClassicalBits, shots, noiseEnabled, depol1q, depol2q, readoutErr]);
 
   const handleSaveCircuit = async () => {
     if (saving) return;
@@ -1509,13 +1510,40 @@ function CircuitLabContent() {
                 </div>
               )
             ) : (
-              <MentorDrawer
-                circuit={currentIR}
-                simulationId={simId}
-                staleCircuit={staleCircuit}
-                compact
-                defaultQuestion="Explain what my current circuit does and why it produces these probabilities."
-              />
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <p className="text-[10.5px] font-medium uppercase tracking-wider text-ink-subtle">
+                    Quick prompts
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      "Explain what just happened",
+                      "Why did the Bloch vector move?",
+                      "Why are the probabilities like this?",
+                    ].map((prompt) => (
+                      <button
+                        key={prompt}
+                        type="button"
+                        onClick={() => setQtPrompt(prompt)}
+                        className={`rounded-md border px-2 py-1 text-[11px] transition ${
+                          qtPrompt === prompt
+                            ? "border-accent bg-accent-soft text-accent"
+                            : "border-line bg-canvas text-ink-muted hover:border-line-strong hover:text-ink"
+                        }`}
+                      >
+                        {prompt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <MentorDrawer
+                  circuit={currentIR}
+                  simulationId={simId}
+                  staleCircuit={staleCircuit}
+                  compact
+                  defaultQuestion={qtPrompt}
+                />
+              </div>
             )}
           </div>
         </aside>

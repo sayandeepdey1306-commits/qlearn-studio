@@ -8,6 +8,7 @@ import {
   BookOpen,
   Code2,
   Cpu,
+  FileText,
   FlaskConical,
   GitBranch,
   Home,
@@ -58,6 +59,7 @@ const NAV_GROUPS: { heading: string; items: NavEntry[] }[] = [
     heading: "Learn & Assess",
     items: [
       { href: "/learn", label: "Modules", icon: BookOpen },
+      { href: "/materials", label: "Study Notes", icon: FileText },
       { href: "/animations", label: "Visual Labs", icon: Sparkles },
       { href: "/quizzes", label: "Quizzes", icon: Trophy },
     ],

@@ -61,6 +61,11 @@ export default function QuizzesPage() {
       setError("Please sign in first so the backend can grade and persist your quiz attempt.");
       return;
     }
+    const answered = selectedQuiz.questions.filter((q) => answers[q.id] !== undefined).length;
+    if (answered === 0) {
+      setError("Select an answer for at least one question before submitting.");
+      return;
+    }
     setQuizSubmitting(true);
     setError(null);
     try {
@@ -334,23 +339,33 @@ export default function QuizzesPage() {
                       </span>
                     </div>
                     <div className="space-y-1.5">
-                      {quizResult.feedback.map((f) => (
-                        <p
-                          key={f.question_id}
-                          className={`flex items-start gap-2 rounded-md border p-2.5 text-xs leading-relaxed ${
-                            f.correct
-                              ? "border-ok/30 bg-ok-soft text-ok"
-                              : "border-err/30 bg-err-soft text-err"
-                          }`}
-                        >
-                          {f.correct ? (
-                            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                          ) : (
-                            <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                          )}
-                          <span>{f.explanation}</span>
-                        </p>
-                      ))}
+                      {quizResult.feedback.map((f, idx) => {
+                        const matchedQ = selectedQuiz.questions.find((q) => q.id === f.question_id);
+                        return (
+                          <div
+                            key={f.question_id}
+                            className={`flex items-start gap-2 rounded-md border p-2.5 text-xs leading-relaxed ${
+                              f.correct
+                                ? "border-ok/30 bg-ok-soft text-ok"
+                                : "border-err/30 bg-err-soft text-err"
+                            }`}
+                          >
+                            {f.correct ? (
+                              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            ) : (
+                              <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            )}
+                            <div className="space-y-0.5">
+                              {matchedQ && (
+                                <p className="font-medium text-ink">
+                                  Q{idx + 1}: {matchedQ.prompt}
+                                </p>
+                              )}
+                              <p>{f.explanation}</p>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -427,12 +442,30 @@ export default function QuizzesPage() {
                     <div className="flex flex-wrap items-center gap-1.5">
                       <select
                         value={choice.gate}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const nextGate = e.target.value as GateName;
+                          const nextMeta = ALL_GATES.find((g) => g.gate === nextGate);
+                          let nextCtrl = choice.ctrl;
+                          let nextTgt = choice.tgt;
+                          let nextTgt2 = choice.tgt2;
+                          if (ch.required_qubits >= 2) {
+                            if (nextMeta?.kind === "controlled" && nextCtrl === nextTgt) {
+                              nextTgt = nextCtrl === 0 ? 1 : 0;
+                            } else if (nextMeta?.kind === "swap" && nextTgt === nextTgt2) {
+                              nextTgt2 = nextTgt === 0 ? 1 : 0;
+                            }
+                          }
                           setGateChoice((prev) => ({
                             ...prev,
-                            [ch.slug]: { ...choice, gate: e.target.value as GateName },
-                          }))
-                        }
+                            [ch.slug]: {
+                              ...choice,
+                              gate: nextGate,
+                              ctrl: nextCtrl,
+                              tgt: nextTgt,
+                              tgt2: nextTgt2,
+                            },
+                          }));
+                        }}
                         aria-label={`Gate for ${ch.title}`}
                         className="sci-input px-2 py-1 text-xs"
                       >

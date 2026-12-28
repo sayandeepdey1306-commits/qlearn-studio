@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Download, Lock } from "lucide-react";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, clearAuth } from "@/lib/api";
 import type { InstructorAnalytics } from "@/lib/types";
 
 function heatColor(pct: number, attempts: number): string {
@@ -37,9 +37,28 @@ export default function InstructorConsolePage() {
 
   const handleExportCsv = async () => {
     setExporting(true);
+    setStatusMsg(null);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25000);
     try {
-      const resp = await fetch(api.getInstructorExportCsvUrl(), { credentials: "include" });
-      if (!resp.ok) throw new Error(`Export failed (${resp.status})`);
+      const resp = await fetch(api.getInstructorExportCsvUrl(), {
+        credentials: "include",
+        signal: controller.signal,
+      });
+      if (!resp.ok) {
+        if (resp.status === 401) {
+          clearAuth();
+          setErrorCode(401);
+        }
+        let msg = `Export failed (${resp.status})`;
+        try {
+          const errJson = await resp.json();
+          if (errJson?.detail) msg = String(errJson.detail);
+        } catch {
+          // non-JSON response
+        }
+        throw new Error(msg);
+      }
       const blob = await resp.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -48,8 +67,13 @@ export default function InstructorConsolePage() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : "CSV export failed.");
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setStatusMsg("CSV export timed out after 25s. Please try again.");
+      } else {
+        setStatusMsg(err instanceof Error ? err.message : "CSV export failed.");
+      }
     } finally {
+      clearTimeout(timer);
       setExporting(false);
     }
   };
