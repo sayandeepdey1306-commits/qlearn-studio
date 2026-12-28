@@ -73,10 +73,10 @@ export default function HomePage() {
 
       {/* Primary Interactive Split: Studio Launcher + Live Bloch */}
       <section className="grid gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-8">
+        <div className="min-w-0 lg:col-span-8">
           <StudioLauncher />
         </div>
-        <div className="lg:col-span-4">
+        <div className="min-w-0 lg:col-span-4">
           <HeroBlochWidget />
         </div>
       </section>
@@ -108,7 +108,7 @@ export default function HomePage() {
 
       {/* Linear-style Dense Algorithm Table + Platform Panel */}
       <section className="grid gap-5 lg:grid-cols-12">
-        <div className="sci-panel overflow-hidden lg:col-span-8">
+        <div className="sci-panel min-w-0 overflow-hidden lg:col-span-8">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <h2 className="text-sm font-semibold text-ink">Verified Algorithms</h2>
             <Link href="/algorithms" className="text-xs font-medium text-accent hover:underline">
@@ -139,7 +139,7 @@ export default function HomePage() {
           </div>
         </div>
 
-        <div className="sci-panel flex flex-col justify-between overflow-hidden lg:col-span-4">
+        <div className="sci-panel flex min-w-0 flex-col justify-between overflow-hidden lg:col-span-4">
           <div className="border-b border-line px-4 py-3">
             <h2 className="text-sm font-semibold text-ink">Platform Modules</h2>
           </div>

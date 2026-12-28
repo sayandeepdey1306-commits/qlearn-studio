@@ -67,7 +67,7 @@ export default function StudioLauncher() {
   const tab = TABS.find((t) => t.id === activeId) || TABS[0];
 
   return (
-    <div className="sci-panel flex h-full flex-col justify-between overflow-hidden">
+    <div className="sci-panel flex h-full min-w-0 flex-col justify-between overflow-hidden">
       <div className="flex flex-wrap items-center gap-1 border-b border-line bg-rail px-3 py-2">
         {TABS.map((t) => {
           const selected = t.id === activeId;
@@ -88,11 +88,11 @@ export default function StudioLauncher() {
         })}
       </div>
 
-      <div className="flex flex-1 flex-col justify-between gap-5 p-5">
-        <div className="space-y-3">
+      <div className="flex min-w-0 flex-1 flex-col justify-between gap-5 p-4 sm:p-5">
+        <div className="min-w-0 space-y-3">
           <h2 className="text-lg font-semibold tracking-tight text-ink">{tab.title}</h2>
           <p className="max-w-[62ch] text-xs leading-relaxed text-ink-muted sm:text-[13px]">{tab.desc}</p>
-          <pre className="overflow-x-auto rounded-md border border-line bg-code p-3.5 font-mono text-xs leading-relaxed text-code-fg">
+          <pre className="w-full max-w-full overflow-x-auto rounded-md border border-line bg-code p-3.5 font-mono text-xs leading-relaxed text-code-fg">
             {tab.snippet}
           </pre>
         </div>
