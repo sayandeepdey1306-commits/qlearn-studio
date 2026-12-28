@@ -171,7 +171,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               onClick={() => isMobile && setMobileOpen(false)}
               className="flex min-w-0 items-center gap-2 text-ink"
             >
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent font-mono text-xs font-bold text-accent-fg">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-[#0ea5e9] to-[#06b6d4] font-mono text-xs font-bold text-[#03131d] shadow-[0_0_12px_rgba(6,182,212,0.35)]">
                 Q
               </span>
               {!compact && (
@@ -261,8 +261,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                           compact ? "justify-center px-0" : "justify-between gap-2 px-2"
                         } ${
                           active
-                            ? "border border-line bg-subtle text-ink"
-                            : "border border-transparent text-ink-muted hover:bg-subtle/60 hover:text-ink"
+                            ? "border border-line-strong bg-accent-soft text-accent"
+                            : "border border-transparent text-ink-muted hover:bg-subtle hover:text-ink"
                         }`}
                       >
                         <span className="flex min-w-0 items-center gap-2.5">
@@ -270,7 +270,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                           {!compact && <span className="truncate">{item.label}</span>}
                         </span>
                         {active && !compact && (
-                          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+                          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent shadow-[0_0_8px_#06b6d4]" />
                         )}
                       </Link>
                     );
@@ -354,10 +354,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="flex min-h-screen bg-canvas text-ink">
+    <div className="flex min-h-screen bg-transparent text-ink">
       {/* Persistent Desktop Sidebar Rail */}
       <aside
-        className={`hidden shrink-0 border-r border-line bg-rail transition-[width] duration-150 lg:sticky lg:top-0 lg:block lg:h-screen print:hidden ${
+        className={`hidden shrink-0 border-r border-line bg-rail backdrop-blur-xl transition-[width] duration-150 lg:sticky lg:top-0 lg:block lg:h-screen print:hidden ${
           collapsed ? "w-[56px]" : "w-[228px]"
         }`}
       >
@@ -376,7 +376,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             className="fixed inset-0 bg-black/60"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 h-full w-64 border-r border-line bg-rail shadow-2xl">
+          <aside className="relative z-10 h-full w-64 border-r border-line bg-rail shadow-2xl backdrop-blur-xl">
             {renderRailContent(true)}
           </aside>
         </div>
@@ -392,7 +392,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Slim 48px Sticky Breadcrumb Bar */}
-        <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line bg-canvas/90 px-4 backdrop-blur-sm sm:px-6 print:hidden">
+        <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line bg-rail px-4 backdrop-blur-md sm:px-6 print:hidden">
           <div className="flex min-w-0 items-center gap-2.5 text-xs">
             <button
               type="button"
@@ -450,7 +450,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </main>
 
         {!isWorkspaceRoute && (
-          <footer className="border-t border-line bg-canvas print:hidden">
+          <footer className="border-t border-line bg-rail backdrop-blur-sm print:hidden">
             <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-[11px] text-ink-subtle sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <p>
                 <span className="font-medium text-ink-muted">QLearn AI</span>

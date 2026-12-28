@@ -3,6 +3,7 @@ import { IBM_Plex_Mono, Inter } from "next/font/google";
 import "./globals.css";
 import AppShell from "@/components/Navbar";
 import PwaRegister from "@/components/PwaRegister";
+import QuantumBackdrop from "@/components/QuantumBackdrop";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -31,7 +32,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#08090a",
+  themeColor: "#070b18",
 };
 
 const themeInitScript = `try{var t=localStorage.getItem('qlearn-theme-v2');if(t==='light'){document.documentElement.classList.add('light');document.documentElement.classList.remove('dark');}else{document.documentElement.classList.add('dark');document.documentElement.classList.remove('light');}}catch(e){document.documentElement.classList.add('dark');}`;
@@ -50,9 +51,12 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="min-h-screen bg-canvas text-ink antialiased">
+      <body className="relative min-h-screen bg-canvas text-ink antialiased">
+        <QuantumBackdrop />
         <PwaRegister />
-        <AppShell>{children}</AppShell>
+        <div className="relative z-10">
+          <AppShell>{children}</AppShell>
+        </div>
       </body>
     </html>
   );

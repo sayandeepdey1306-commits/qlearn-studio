@@ -218,10 +218,17 @@ export default function BlochSphere3D({
                 x2={tipX}
                 y2={tipY}
                 stroke="var(--bloch-vec)"
-                strokeWidth={size < 160 ? 2.2 : 2.6}
+                strokeWidth={size < 160 ? 2.4 : 2.8}
                 strokeLinecap="round"
+                style={{ filter: "drop-shadow(0 0 6px rgba(16, 185, 129, 0.55))" }}
               />
-              <circle cx={tipX} cy={tipY} r={size < 160 ? 3.5 : 4.5} fill="var(--bloch-vec)" />
+              <circle
+                cx={tipX}
+                cy={tipY}
+                r={size < 160 ? 3.8 : 4.8}
+                fill="var(--bloch-vec)"
+                style={{ filter: "drop-shadow(0 0 6px rgba(16, 185, 129, 0.7))" }}
+              />
             </>
           ) : (
             <circle cx={cx} cy={cy} r={size < 160 ? 4.5 : 5.5} fill="var(--warn)" />

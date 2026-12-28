@@ -233,7 +233,7 @@ export default function SimulationResults({
                 <XAxis dataKey="basis" stroke="var(--chart-axis)" fontSize={11} />
                 <YAxis stroke="var(--chart-axis)" fontSize={11} />
                 <Tooltip cursor={{ fill: "var(--accent-soft)" }} contentStyle={tooltipStyle} />
-                <Bar dataKey="counts" fill="var(--chart-bar-primary)" maxBarSize={56} radius={[3, 3, 0, 0]} />
+                <Bar dataKey="counts" fill="var(--chart-bar-primary)" maxBarSize={56} radius={[3, 3, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -253,7 +253,7 @@ export default function SimulationResults({
                 <XAxis dataKey="basis" stroke="var(--chart-axis)" fontSize={11} />
                 <YAxis domain={[0, 100]} stroke="var(--chart-axis)" fontSize={11} unit="%" />
                 <Tooltip cursor={{ fill: "var(--surface-subtle)" }} contentStyle={tooltipStyle} />
-                <Bar dataKey="probability" fill="var(--chart-bar-secondary)" maxBarSize={56} radius={[3, 3, 0, 0]} />
+                <Bar dataKey="probability" fill="var(--chart-bar-secondary)" maxBarSize={56} radius={[3, 3, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -294,13 +294,14 @@ export default function SimulationResults({
                 <XAxis dataKey="basis" stroke="var(--chart-axis)" fontSize={11} />
                 <YAxis domain={[0, 100]} stroke="var(--chart-axis)" fontSize={11} unit="%" />
                 <Tooltip cursor={{ fill: "var(--surface-subtle)" }} contentStyle={tooltipStyle} />
-                <Bar name="Ideal Shot %" dataKey="idealPct" fill="var(--chart-bar-primary)" maxBarSize={38} radius={[3, 3, 0, 0]} />
+                <Bar name="Ideal Shot %" dataKey="idealPct" fill="var(--chart-bar-primary)" maxBarSize={38} radius={[3, 3, 0, 0]} isAnimationActive={false} />
                 <Bar
                   name={isOfflineEngine ? "Noisy Offline %" : "Noisy Aer %"}
                   dataKey="noisyPct"
                   fill="var(--chart-bar-warn)"
                   maxBarSize={38}
                   radius={[3, 3, 0, 0]}
+                  isAnimationActive={false}
                 />
               </BarChart>
             </ResponsiveContainer>
