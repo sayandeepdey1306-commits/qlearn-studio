@@ -140,10 +140,10 @@ def test_skill_passport_opt_in_privacy_and_hmac_verify(client):
     _, bob_h = _register_and_headers(client, "bob.passport@qlearn.ai", "Bob Learner")
     assert alice["public_passport_enabled"] is False
 
-    # Private by default: anonymous (no cookie) & Bob blocked with 403
+    # Private by default: anonymous (no cookie) & Bob blocked with non-enumerating 404
     client.cookies.clear()
-    assert client.get(f"/api/v1/passport/{alice['id']}").status_code == 403
-    assert client.get(f"/api/v1/passport/{alice['id']}", headers=bob_h).status_code == 403
+    assert client.get(f"/api/v1/passport/{alice['id']}").status_code == 404
+    assert client.get(f"/api/v1/passport/{alice['id']}", headers=bob_h).status_code == 404
 
     # Owner can view private passport without leaking email
     own = client.get(f"/api/v1/passport/{alice['id']}", headers=alice_h)

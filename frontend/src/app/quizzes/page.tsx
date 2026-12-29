@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, CheckCircle2, Plus, RotateCcw, XCircle } from "lucide-react";
+import { ArrowLeftIcon as ArrowLeft, ArrowRightIcon as ArrowRight, CheckCircleIcon as CheckCircle2, PlusIcon as Plus, ResetIcon as RotateCcw, XCircleIcon as XCircle } from "@/components/Icons";
 import { api, getStoredUser } from "@/lib/api";
 import type { CircuitIR, GateName, GateOperation } from "@/lib/types";
 

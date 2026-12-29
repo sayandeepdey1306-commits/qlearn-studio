@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Award, CheckCircle2, Copy, Printer, ShieldAlert, ShieldCheck } from "lucide-react";
+import { AwardIcon as Award, CheckCircleIcon as CheckCircle2, CopyIcon as Copy, NotesIcon as Printer, ShieldAlertIcon as ShieldAlert, ShieldIcon as ShieldCheck } from "@/components/Icons";
 import { api, ApiError } from "@/lib/api";
 import type { PassportData } from "@/lib/types";
 
@@ -82,16 +82,13 @@ export default function SkillPassportPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 py-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link href="/dashboard" className="text-xs font-medium text-accent hover:underline">
-          ← Back to Dashboard
+          Back to Dashboard
         </Link>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={handleCopy} className="sci-btn-secondary px-3 py-1.5 text-xs">
             <Copy className="h-3.5 w-3.5" /> {copied ? "Copied" : "Copy Share Link"}
-          </button>
-          <button type="button" onClick={() => window.print()} className="sci-btn-secondary px-3 py-1.5 text-xs">
-            <Printer className="h-3.5 w-3.5" /> Print / Save PDF
           </button>
           <button
             type="button"
@@ -105,8 +102,8 @@ export default function SkillPassportPage() {
         </div>
       </div>
 
-      {/* Archival Printable Academic Certificate */}
-      <article className="sci-panel space-y-7 border-line-strong bg-surface p-8 sm:p-10 print:border-gray-300">
+      {/* Verified Academic Certificate */}
+      <article className="sci-panel space-y-7 border-line-strong bg-surface p-8 sm:p-10">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-6">
           <div className="space-y-1.5">
             <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-accent">
@@ -115,7 +112,7 @@ export default function SkillPassportPage() {
             <h1 className="font-serif text-3xl font-semibold tracking-tight text-ink">{p.full_name}</h1>
             <p className="text-xs text-ink-muted">
               Level: <span className="capitalize text-ink">{p.learner_level}</span> · Member since{" "}
-              {p.member_since || "—"} · Sharing:{" "}
+              {p.member_since || " - "} · Sharing:{" "}
               <span className={data.public_sharing_enabled ? "text-ok" : "text-warn"}>
                 {data.public_sharing_enabled ? "Public (Opt-in)" : "Private (Owner View)"}
               </span>
@@ -143,7 +140,7 @@ export default function SkillPassportPage() {
           <div className="border-t border-line p-4 sm:border-l sm:border-t-0">
             <p className="text-[11px] text-ink-subtle">Avg Quiz Score</p>
             <p className="mt-1 font-mono text-2xl font-semibold text-ink">
-              {p.average_quiz_score !== null ? `${p.average_quiz_score}%` : "—"}
+              {p.average_quiz_score !== null ? `${p.average_quiz_score}%` : " - "}
             </p>
           </div>
           <div className="border-l border-t border-line p-4 sm:border-t-0">
@@ -206,7 +203,7 @@ export default function SkillPassportPage() {
                     : "border-err/30 bg-err-soft text-err"
                 }`}
               >
-                {verifyResult.valid ? "✓ VERIFIED MATCH" : "✗ MISMATCH"}
+                {verifyResult.valid ? "OK VERIFIED MATCH" : "No MISMATCH"}
               </span>
             )}
           </div>

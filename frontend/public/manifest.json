@@ -1,31 +1,26 @@
 {
-  "name": "QLearn AI — Interactive Quantum Learning Platform",
+  "name": "QLearn AI: Quantum Computing Workbench",
   "short_name": "QLearn AI",
-  "description": "AI-based interactive quantum computing and algorithm learning platform with Qiskit Aer simulation and QT Quantum Mentor.",
+  "description": "Interactive quantum computing learning modules, Qiskit Aer simulation, AST-validated Code Lab, and grounded QT tutoring.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#060b19",
-  "theme_color": "#060b19",
-  "orientation": "portrait-primary",
-  "categories": ["education", "science"],
+  "background_color": "#faf8f4",
+  "theme_color": "#7a1c2b",
   "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
     {
       "src": "/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
+      "type": "image/png"
     },
     {
       "src": "/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
+      "type": "image/png"
     }
   ]
 }

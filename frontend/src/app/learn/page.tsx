@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, CheckCircle2, Clock } from "lucide-react";
+import { ArrowRightIcon as ArrowRight, CheckCircleIcon as CheckCircle2, ClockIcon as Clock } from "@/components/Icons";
 import { api } from "@/lib/api";
 import type { LessonSummary } from "@/lib/types";
 import MentorDrawer from "@/components/MentorDrawer";

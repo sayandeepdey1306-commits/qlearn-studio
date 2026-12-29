@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeft, CheckCircle2, Cpu, Play, SkipBack, SkipForward, Sliders, XCircle } from "lucide-react";
+import { ArrowLeftIcon as ArrowLeft, CheckCircleIcon as CheckCircle2, CircuitIcon as Cpu, PlayIcon as Play, SkipBackIcon as SkipBack, SkipForwardIcon as SkipForward, SlidersIcon as Sliders, XCircleIcon as XCircle } from "@/components/Icons";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "@/lib/api";
 import { getReferenceAlgorithm, type ReferenceAlgorithm } from "@/lib/referenceAlgorithms";

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Download, Lock } from "lucide-react";
+import { UploadIcon as Download, LockIcon as Lock } from "@/components/Icons";
 import { api, ApiError, clearAuth } from "@/lib/api";
 import type { InstructorAnalytics } from "@/lib/types";
 
@@ -95,15 +95,8 @@ export default function InstructorConsolePage() {
         <Lock className="mx-auto h-8 w-8 text-warn" />
         <h1 className="font-serif text-2xl font-semibold text-ink">Faculty Classroom Console</h1>
         <p className="text-sm leading-relaxed text-ink-muted">
-          {statusMsg || "This view is restricted to authorized instructor or admin accounts (RBAC enforced on FastAPI)."}
+          {statusMsg || "This view is restricted to verified instructor or administrator accounts enforced server-side."}
         </p>
-        {process.env.NODE_ENV === "development" && (
-          <p className="rounded-md border border-line bg-subtle p-3 text-xs leading-relaxed text-ink-muted">
-            In local development/demo environments, a seeded faculty account (
-            <code className="font-mono text-ink">instructor@qlearn.ai</code>) is available via{" "}
-            <code className="font-mono text-ink">DEMO_INSTRUCTOR_PASSWORD</code>. Students cannot self-elevate to instructor role.
-          </p>
-        )}
         <Link href="/auth" className="sci-btn-primary px-5 py-2 text-xs">
           Sign In with Faculty Account
         </Link>
@@ -143,18 +136,9 @@ export default function InstructorConsolePage() {
             Faculty Classroom Console
           </h1>
           <p className="text-sm text-ink-muted">
-            Identify quantum misconceptions from graded quiz attempts, inspect challenge pass-rate bottlenecks, and export formula-safe CSV reports.
+            Identify quantum misconceptions from graded quiz attempts and inspect challenge pass-rate bottlenecks from live cohort records.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleExportCsv}
-          disabled={exporting}
-          className="sci-btn-primary px-4 py-2 text-xs"
-        >
-          <Download className="h-3.5 w-3.5" />
-          {exporting ? "Exporting..." : "Export Cohort CSV"}
-        </button>
       </header>
 
       <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-line bg-surface lg:grid-cols-4">
@@ -168,7 +152,7 @@ export default function InstructorConsolePage() {
         <div className="border-l border-line p-5">
           <p className="text-xs text-ink-subtle">Cohort Avg Quiz Score</p>
           <p className="mt-1 font-mono text-2xl font-semibold text-ink">
-            {cs.average_quiz_score !== null ? `${cs.average_quiz_score}%` : "—"}
+            {cs.average_quiz_score !== null ? `${cs.average_quiz_score}%` : " - "}
           </p>
         </div>
         <div className="border-t border-line p-5 lg:border-l lg:border-t-0">
@@ -266,7 +250,7 @@ export default function InstructorConsolePage() {
                   <td className="py-2.5 pr-3 capitalize text-ink-muted">{s.learner_level}</td>
                   <td className="py-2.5 pr-3 font-mono text-ink">{s.lessons_completed}</td>
                   <td className="py-2.5 pr-3 font-mono text-ink">
-                    {s.average_quiz_score !== null ? `${s.average_quiz_score}%` : "—"}
+                    {s.average_quiz_score !== null ? `${s.average_quiz_score}%` : " - "}
                   </td>
                   <td className="py-2.5 pr-3 font-mono text-ink">{s.challenges_passed}</td>
                   <td className="py-2.5">

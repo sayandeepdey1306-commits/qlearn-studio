@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Pause, Play, RotateCcw, SkipForward } from "lucide-react";
+import { PauseIcon as Pause, PlayIcon as Play, ResetIcon as RotateCcw, SkipForwardIcon as SkipForward } from "@/components/Icons";
 import BlochSphere3D from "@/components/BlochSphere3D";
 
 interface AnimationStep {
@@ -50,7 +50,7 @@ const ANIMATIONS: AnimationItem[] = [
     tagline: "Two qubits, one state",
     steps: [
       { label: "Initial |00⟩", description: "Both qubits are separable pure states sitting at |0⟩.", stateText: "|ψ⟩ = |00⟩", probs: [{ basis: "|00⟩", pct: 100 }, { basis: "|11⟩", pct: 0 }], blochX: 0, blochY: 0, blochZ: 1, blochNote: "q0 pure (|r| = 1.0)" },
-      { label: "Apply H(0)", description: "q0 moves to |+⟩ while q1 stays |0⟩ — still completely separable.", stateText: "|ψ⟩ = (|00⟩ + |10⟩)/√2", probs: [{ basis: "|00⟩", pct: 50 }, { basis: "|10⟩", pct: 50 }], blochX: 1, blochY: 0, blochZ: 0, blochNote: "q0 pure at +X (|r| = 1.0)" },
+      { label: "Apply H(0)", description: "q0 moves to |+⟩ while q1 stays |0⟩: still completely separable.", stateText: "|ψ⟩ = (|00⟩ + |10⟩)/√2", probs: [{ basis: "|00⟩", pct: 50 }, { basis: "|10⟩", pct: 50 }], blochX: 1, blochY: 0, blochZ: 0, blochNote: "q0 pure at +X (|r| = 1.0)" },
       { label: "Apply CNOT(0,1)", description: "q0 and q1 become entangled; each reduced Bloch vector collapses to the origin (|r| = 0.0).", stateText: "|Φ⁺⟩ = (|00⟩ + |11⟩)/√2", probs: [{ basis: "|00⟩", pct: 50 }, { basis: "|11⟩", pct: 50 }], blochX: 0, blochY: 0, blochZ: 0, blochNote: "q0 reduced state (|r| = 0.0)" },
     ],
   },
@@ -80,7 +80,7 @@ const ANIMATIONS: AnimationItem[] = [
     tagline: "Why we run 1000 shots",
     steps: [
       { label: "10 Shots", description: "With few shots, a 50/50 |+⟩ state easily fluctuates (e.g. 70% / 30%).", stateText: "N = 10 shots (high variance)", probs: [{ basis: "|0⟩", pct: 70 }, { basis: "|1⟩", pct: 30 }], blochX: 1, blochY: 0, blochZ: 0, blochNote: "Ideal state is still |+⟩" },
-      { label: "100 Shots", description: "Standard error shrinks as 1/√N — counts cluster closer to 50/50.", stateText: "N = 100 shots (σ ≈ 5%)", probs: [{ basis: "|0⟩", pct: 54 }, { basis: "|1⟩", pct: 46 }], blochX: 1, blochY: 0, blochZ: 0, blochNote: "Ideal state is still |+⟩" },
+      { label: "100 Shots", description: "Standard error shrinks as 1/√N: counts cluster closer to 50/50.", stateText: "N = 100 shots (σ ≈ 5%)", probs: [{ basis: "|0⟩", pct: 54 }, { basis: "|1⟩", pct: 46 }], blochX: 1, blochY: 0, blochZ: 0, blochNote: "Ideal state is still |+⟩" },
       { label: "10,000 Shots", description: "Sample frequencies closely match the exact Born-rule probabilities |α|².", stateText: "N = 10,000 shots (σ ≈ 0.5%)", probs: [{ basis: "|0⟩", pct: 50.2 }, { basis: "|1⟩", pct: 49.8 }], blochX: 1, blochY: 0, blochZ: 0, blochNote: "Ideal state is still |+⟩" },
     ],
   },
@@ -89,7 +89,7 @@ const ANIMATIONS: AnimationItem[] = [
     title: "Decoherence",
     tagline: "Losing the quantum",
     steps: [
-      { label: "Coherent |+⟩ (t = 0)", description: "No environmental loss yet — purity is 1.0 on the sphere surface.", stateText: "|r| = 1.00 (pure state)", probs: [{ basis: "|0⟩", pct: 50 }, { basis: "|1⟩", pct: 50 }], blochX: 1, blochY: 0, blochZ: 0, blochNote: "Surface (+X, purity 1.0)" },
+      { label: "Coherent |+⟩ (t = 0)", description: "No environmental loss yet: purity is 1.0 on the sphere surface.", stateText: "|r| = 1.00 (pure state)", probs: [{ basis: "|0⟩", pct: 50 }, { basis: "|1⟩", pct: 50 }], blochX: 1, blochY: 0, blochZ: 0, blochNote: "Surface (+X, purity 1.0)" },
       { label: "Partial Dephasing", description: "Under exponential T₂ decay |r(t)| = e⁻ᵗ/ᵀ², coherence halves at t = T₂ ln 2 ≈ 0.69 T₂.", stateText: "|r| = 0.50 (mixed state)", probs: [{ basis: "|0⟩", pct: 50 }, { basis: "|1⟩", pct: 50 }], blochX: 0.5, blochY: 0, blochZ: 0, blochNote: "Inside sphere (purity 0.625)" },
       { label: "Fully Dephased", description: "Relative phase information is lost; H can no longer interfere back to |0⟩.", stateText: "|r| = 0.00 (classical 50/50 coin)", probs: [{ basis: "|0⟩", pct: 50 }, { basis: "|1⟩", pct: 50 }], blochX: 0, blochY: 0, blochZ: 0, blochNote: "Origin (purity 0.5)" },
     ],

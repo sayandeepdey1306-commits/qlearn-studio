@@ -1,27 +1,53 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, Inter } from "next/font/google";
+import { IBM_Plex_Mono, Lora, Source_Sans_3 } from "next/font/google";
 import "./globals.css";
+import ActivityHeartbeat from "@/components/ActivityHeartbeat";
+import CookieConsent from "@/components/CookieConsent";
 import AppShell from "@/components/Navbar";
 import PwaRegister from "@/components/PwaRegister";
-import QuantumBackdrop from "@/components/QuantumBackdrop";
 
-const inter = Inter({
+const lora = Lora({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-inter",
+  variable: "--font-heading",
+});
+
+const sourceSans = Source_Sans_3({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-body",
 });
 
 const plexMono = IBM_Plex_Mono({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
-  variable: "--font-plex-mono",
+  variable: "--font-mono",
 });
 
 export const metadata: Metadata = {
-  title: "QLearn AI — Quantum Computing Workbench",
+  metadataBase: new URL("https://qlearn-ai-web.vercel.app"),
+  title: {
+    default: "QLearn AI: Quantum Computing Learning Platform",
+    template: "%s | QLearn AI",
+  },
   description:
-    "Precision interactive quantum computing learning and Qiskit Aer simulation workbench with canonical Circuit IR v1, AST-safe Code Lab, and context-grounded QT mentoring.",
+    "Interactive quantum computing learning modules, Qiskit Aer circuit simulation, AST-validated code practice, and grounded tutoring in your browser.",
   manifest: "/manifest.json",
+  openGraph: {
+    type: "website",
+    siteName: "QLearn AI",
+    title: "QLearn AI: Quantum Computing Learning Platform",
+    description:
+      "Learn qubits, superposition, entanglement, and quantum algorithms with real Qiskit Aer simulations.",
+    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "QLearn AI quantum computing learning platform" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "QLearn AI: Quantum Computing Learning Platform",
+    description:
+      "Interactive quantum computing modules, Circuit Lab, Code Lab, and grounded tutoring.",
+    images: ["/og-image.png"],
+  },
   icons: {
     icon: [
       { url: "/favicon.ico" },
@@ -32,10 +58,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#040711",
+  themeColor: "#7a1c2b",
 };
-
-const themeInitScript = `try{var t=localStorage.getItem('qlearn-theme-v2');if(t==='light'){document.documentElement.classList.add('light');document.documentElement.classList.remove('dark');}else{document.documentElement.classList.add('dark');document.documentElement.classList.remove('light');}}catch(e){document.documentElement.classList.add('dark');}`;
 
 export default function RootLayout({
   children,
@@ -45,18 +69,13 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      suppressHydrationWarning
-      className={`dark ${inter.variable} ${plexMono.variable}`}
+      className={`${lora.variable} ${sourceSans.variable} ${plexMono.variable}`}
     >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
-      </head>
-      <body className="min-h-screen bg-canvas cryo-grid-bg text-ink antialiased">
-        <QuantumBackdrop />
+      <body className="min-h-screen bg-canvas text-ink antialiased">
         <PwaRegister />
-        <div className="relative z-10">
-          <AppShell>{children}</AppShell>
-        </div>
+        <ActivityHeartbeat />
+        <AppShell>{children}</AppShell>
+        <CookieConsent />
       </body>
     </html>
   );

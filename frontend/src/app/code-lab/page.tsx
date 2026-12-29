@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { CheckCircle2, Code2, Cpu, Play, RotateCcw, ShieldAlert, ShieldCheck } from "lucide-react";
+import { CheckCircleIcon as CheckCircle2, CodeIcon as Code2, CircuitIcon as Cpu, PlayIcon as Play, ResetIcon as RotateCcw, ShieldAlertIcon as ShieldAlert, ShieldIcon as ShieldCheck } from "@/components/Icons";
 import { api, ApiError } from "@/lib/api";
 import type { CircuitIR, SimulationResult } from "@/lib/types";
 import SimulationResults from "@/components/SimulationResults";
@@ -120,7 +120,7 @@ export default function CodeLabPage() {
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="font-sans text-sm font-semibold text-ink">Code Lab</h1>
           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ok">
-            <ShieldCheck className="h-3.5 w-3.5" /> AST-parsed — never arbitrarily executed
+            <ShieldCheck className="h-3.5 w-3.5" /> AST-parsed: never arbitrarily executed
           </span>
         </div>
         <div className="flex items-center gap-2">

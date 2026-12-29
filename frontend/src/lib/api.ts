@@ -436,4 +436,207 @@ export const api = {
     }>(`/api/v1/passport/${userId}/verify${digest ? `?digest=${encodeURIComponent(digest)}` : ""}`),
   getInstructorAnalytics: () => apiFetch<InstructorAnalytics>("/api/v1/instructor/analytics"),
   getInstructorExportCsvUrl: () => `${API_BASE}/api/v1/instructor/export.csv`,
+
+  // V2 Auth, Recovery, OAuth, Heartbeat, Support, Requests, Announcements, Analytics & Admin
+  sendHeartbeat: () => apiFetch<{ status: string; last_active_at: string }>("/api/v1/auth/heartbeat", { method: "POST" }),
+  forgotPassword: (body: { email: string; website?: string }) =>
+    apiFetch<{ message: string }>("/api/v1/auth/forgot-password", { method: "POST", body: JSON.stringify(body) }),
+  resetPassword: (body: { email: string; code: string; new_password: string }) =>
+    apiFetch<{ status: string; message: string }>("/api/v1/auth/reset-password", { method: "POST", body: JSON.stringify(body) }),
+  getOAuthProviders: () =>
+    apiFetch<{ google: boolean; github: boolean; email_recovery: boolean }>("/api/v1/auth/oauth/providers"),
+  adminLogin: (body: { email: string; password: string; totp_code?: string }) =>
+    apiFetch<{ access_token: string; user: UserProfile }>("/api/v1/auth/admin/login", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  adminMfaSetup: () => apiFetch<{ secret: string; otpauth_uri: string }>("/api/v1/auth/admin/mfa/setup", { method: "POST" }),
+  adminMfaEnable: (totp_code: string) =>
+    apiFetch<{ totp_enabled: boolean }>("/api/v1/auth/admin/mfa/enable", {
+      method: "POST",
+      body: JSON.stringify({ totp_code }),
+    }),
+  submitSupport: (body: { name: string; email: string; category: string; subject: string; message: string; website?: string }) =>
+    apiFetch<{ status: string; ticket_ref: string; message: string }>("/api/v1/support", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  submitRequest: (body: {
+    requester_name: string;
+    requester_email: string;
+    request_type: string;
+    subject: string;
+    details: string;
+    priority?: string;
+    website?: string;
+  }) =>
+    apiFetch<{ status: string; request_ref: string; message: string }>("/api/v1/requests", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  getAnnouncements: () =>
+    apiFetch<{
+      announcements: { id: string; title: string; content: string; category: string; priority: number; published_at: string | null; expires_at: string | null }[];
+    }>("/api/v1/announcements"),
+  trackAnalytics: (event_name: string, path: string, properties: Record<string, string | number | boolean | null> = {}) =>
+    apiFetch<{ accepted: boolean }>("/api/v1/analytics/event", {
+      method: "POST",
+      body: JSON.stringify({ event_name, path, properties }),
+    }),
+
+  // Admin Governance API (requires role === "admin")
+  adminOverview: () =>
+    apiFetch<{
+      measured_at: string;
+      data_source: string;
+      counts: {
+        total_users: number;
+        students: number;
+        faculty_total: number;
+        faculty_verified: number;
+        online_now: number;
+        recently_active: number;
+        pending_requests: number;
+        open_support_tickets: number;
+        published_announcements: number;
+      };
+      recent_audit: { id: string; actor_email: string; action: string; target_type: string; target_id: string | null; outcome: string; created_at: string | null }[];
+    }>("/api/v1/admin/overview"),
+  adminUsers: (params?: { q?: string; role?: string; account_status?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.q) qs.set("q", params.q);
+    if (params?.role) qs.set("role", params.role);
+    if (params?.account_status) qs.set("account_status", params.account_status);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiFetch<{
+      total: number;
+      users: {
+        id: string;
+        email: string;
+        full_name: string;
+        role: string;
+        learner_level: string;
+        account_status: string;
+        faculty_verified: boolean;
+        faculty_flagged: boolean;
+        presence: "online" | "recently_active" | "offline";
+        last_active_at: string | null;
+        created_at: string | null;
+        activity_summary: { lessons_completed: number; quiz_attempts: number; challenges_passed: number; saved_circuits: number };
+      }[];
+    }>(`/api/v1/admin/users${suffix}`);
+  },
+  adminUpdateUser: (id: string, body: { role?: string; account_status?: string; faculty_verified?: boolean; faculty_flagged?: boolean }) =>
+    apiFetch<{ user: Record<string, unknown> }>(`/api/v1/admin/users/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  adminFaculty: () =>
+    apiFetch<{
+      faculty: {
+        id: string;
+        email: string;
+        full_name: string;
+        account_status: string;
+        faculty_verified: boolean;
+        faculty_flagged: boolean;
+        duplicate_name_warning: boolean;
+        presence: "online" | "recently_active" | "offline";
+        last_active_at: string | null;
+        created_at: string | null;
+      }[];
+    }>("/api/v1/admin/faculty"),
+  adminRequests: (params?: { q?: string; status?: string; request_type?: string; sort?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.q) qs.set("q", params.q);
+    if (params?.status) qs.set("status", params.status);
+    if (params?.request_type) qs.set("request_type", params.request_type);
+    if (params?.sort) qs.set("sort", params.sort);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiFetch<{
+      total: number;
+      requests: {
+        id: string;
+        ref: string;
+        requester_name: string;
+        requester_email: string;
+        request_type: string;
+        subject: string;
+        details: string;
+        status: string;
+        priority: string;
+        assigned_admin_id: string | null;
+        internal_notes: string;
+        created_at: string | null;
+        updated_at: string | null;
+      }[];
+    }>(`/api/v1/admin/requests${suffix}`);
+  },
+  adminRequestDetail: (id: string) =>
+    apiFetch<{
+      request: {
+        id: string;
+        ref: string;
+        requester_name: string;
+        requester_email: string;
+        request_type: string;
+        subject: string;
+        details: string;
+        status: string;
+        priority: string;
+        internal_notes: string;
+        created_at: string | null;
+      };
+      history: { id: string; actor_user_id: string | null; from_status: string | null; to_status: string; note: string; created_at: string | null }[];
+    }>(`/api/v1/admin/requests/${id}`),
+  adminUpdateRequest: (id: string, body: { status?: string; priority?: string; internal_notes?: string; history_note?: string }) =>
+    apiFetch<{ status: string; new_status: string }>(`/api/v1/admin/requests/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  adminSupport: (status?: string) =>
+    apiFetch<{
+      total: number;
+      tickets: {
+        id: string;
+        ref: string;
+        name: string;
+        email: string;
+        category: string;
+        subject: string;
+        message: string;
+        status: string;
+        internal_notes: string;
+        created_at: string | null;
+      }[];
+    }>(`/api/v1/admin/support${status ? `?status=${encodeURIComponent(status)}` : ""}`),
+  adminUpdateSupport: (id: string, body: { status?: string; internal_notes?: string }) =>
+    apiFetch<{ status: string; new_status: string }>(`/api/v1/admin/support/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  adminAnnouncements: () =>
+    apiFetch<{
+      announcements: {
+        id: string;
+        title: string;
+        content: string;
+        category: string;
+        priority: number;
+        status: string;
+        published_at: string | null;
+        scheduled_for: string | null;
+        expires_at: string | null;
+        created_at: string | null;
+      }[];
+    }>("/api/v1/admin/announcements"),
+  adminCreateAnnouncement: (body: {
+    title: string;
+    content: string;
+    category: string;
+    priority: number;
+    status: string;
+    scheduled_for?: string;
+    expires_at?: string;
+  }) => apiFetch<{ id: string; status: string }>("/api/v1/admin/announcements", { method: "POST", body: JSON.stringify(body) }),
+  adminUpdateAnnouncement: (id: string, body: { status?: string; title?: string; content?: string; category?: string; priority?: number }) =>
+    apiFetch<{ id: string; status: string }>(`/api/v1/admin/announcements/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  adminDeleteAnnouncement: (id: string) =>
+    apiFetch<{ deleted: boolean }>(`/api/v1/admin/announcements/${id}`, { method: "DELETE" }),
+  adminAuditLogs: () =>
+    apiFetch<{
+      total: number;
+      logs: { id: string; actor_email: string; action: string; target_type: string; target_id: string | null; outcome: string; metadata: Record<string, unknown>; created_at: string | null }[];
+    }>("/api/v1/admin/audit-logs"),
 };

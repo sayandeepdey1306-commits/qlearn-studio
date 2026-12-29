@@ -1,4 +1,4 @@
-"""SQLAlchemy database engine and session management (PostgreSQL / Supabase / SQLite dev)."""
+"""SQLAlchemy database engine and session management (Neon PostgreSQL / SQLite dev)."""
 
 import os
 from typing import Generator
@@ -15,7 +15,7 @@ class Base(DeclarativeBase):
 
 
 def normalize_database_url(url: str) -> str:
-    """Normalize Postgres URIs from Supabase/Vercel/Neon for SQLAlchemy + psycopg2."""
+    """Normalize Postgres URIs from Neon/Vercel for SQLAlchemy + psycopg2."""
     if url.startswith("sqlite"):
         return url
     normalized = url
@@ -25,7 +25,6 @@ def normalize_database_url(url: str) -> str:
         normalized = "postgresql+psycopg2://" + normalized[len("postgresql://") :]
 
     parts = urlsplit(normalized)
-    # Strip pooler/driver hints not accepted by libpq/psycopg2
     unsupported = {"pgbouncer", "supa", "workaround", "connection_limit"}
     query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in unsupported]
     host = (parts.hostname or "").lower()
@@ -42,9 +41,11 @@ def _build_engine():
     engine_kwargs = {"pool_pre_ping": True}
     if url.startswith("sqlite"):
         connect_args = {"check_same_thread": False}
-    elif os.getenv("VERCEL"):
-        # Keep per-instance connection pools minimal in serverless Fluid Compute
-        engine_kwargs.update({"pool_size": 1, "max_overflow": 2, "pool_recycle": 300})
+    else:
+        connect_args = {"connect_timeout": 10}
+        if os.getenv("VERCEL"):
+            # Minimal serverless pool suited to Neon scale-to-zero + pooler
+            engine_kwargs.update({"pool_size": 1, "max_overflow": 0, "pool_recycle": 240})
     eng = create_engine(url, connect_args=connect_args, **engine_kwargs)
 
     if url.startswith("sqlite"):

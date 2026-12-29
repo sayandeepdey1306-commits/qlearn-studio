@@ -8,7 +8,7 @@
  * - Optional gate-by-gate intermediate state snapshots (`steps`) for step-locked playback
  * - Optional Monte Carlo Kraus depolarizing (1q/2q) + symmetric readout error Noise Lab
  *
- * Always labelled transparently as "Offline Browser Engine (<=4q TS — Not Qiskit Aer)".
+ * Always labelled transparently as "Offline Browser Engine (<=4q TS: Not Qiskit Aer)".
  */
 
 import type {
@@ -485,7 +485,7 @@ export function runOfflineSimulation(
     if (p1 === 0 && p2 === 0 && pr === 0) {
       noiseResult = {
         enabled: true,
-        model: "Offline Browser Monte Carlo Kraus Noise (Depolarizing + Readout — Not Qiskit Aer)",
+        model: "Offline Browser Monte Carlo Kraus Noise (Depolarizing + Readout: Not Qiskit Aer)",
         parameters: {
           depolarizing_1q: 0,
           depolarizing_2q: 0,
@@ -568,7 +568,7 @@ export function runOfflineSimulation(
       });
       noiseResult = {
         enabled: true,
-        model: "Offline Browser Monte Carlo Kraus Noise (Depolarizing + Readout — Not Qiskit Aer)",
+        model: "Offline Browser Monte Carlo Kraus Noise (Depolarizing + Readout: Not Qiskit Aer)",
         parameters: {
           depolarizing_1q: Number(p1.toFixed(4)),
           depolarizing_2q: Number(p2.toFixed(4)),
@@ -613,8 +613,8 @@ export function runOfflineSimulation(
       qiskit_version: "offline",
       qiskit_aer_version: "offline",
       simulator_backend: noiseResult
-        ? "Offline Browser Engine (≤4q TS · Kraus Noise — Not Qiskit Aer)"
-        : "Offline Browser Engine (≤4q TS — Not Qiskit Aer)",
+        ? "Offline Browser Engine (≤4q TS · Kraus Noise: Not Qiskit Aer)"
+        : "Offline Browser Engine (≤4q TS: Not Qiskit Aer)",
       runtime_ms: Number(elapsed.toFixed(2)),
       gate_count: ir.operations.length,
       circuit_depth: computeCircuitDepth(n, ir.operations),

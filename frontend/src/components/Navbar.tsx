@@ -2,32 +2,33 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
-import {
-  BarChart3,
-  BookOpen,
-  Code2,
-  Cpu,
-  FileText,
-  FlaskConical,
-  GitBranch,
-  Home,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  MessageSquare,
-  Moon,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Search,
-  Sparkles,
-  Sun,
-  Trophy,
-  Users,
-  WifiOff,
-  X,
-} from "lucide-react";
+import { useEffect, useState } from "react";
+import AnnouncementBar from "@/components/AnnouncementBar";
 import CommandPalette from "@/components/CommandPalette";
+import Footer from "@/components/Footer";
+import {
+  AlgoIcon,
+  BookIcon,
+  ChartIcon,
+  ChatIcon,
+  CircuitIcon,
+  CodeIcon,
+  DashboardIcon,
+  FlaskIcon,
+  HomeIcon,
+  LogOutIcon,
+  MenuIcon,
+  NotesIcon,
+  OrbitIcon,
+  SearchIcon,
+  ShieldIcon,
+  SidebarIcon,
+  SupportIcon,
+  TrophyIcon,
+  UsersIcon,
+  WifiOffIcon,
+  XIcon,
+} from "@/components/Icons";
 import { api, clearAuth, getStoredUser, saveAuth } from "@/lib/api";
 import type { UserProfile } from "@/lib/types";
 
@@ -41,34 +42,35 @@ const NAV_GROUPS: { heading: string; items: NavEntry[] }[] = [
   {
     heading: "Workspace",
     items: [
-      { href: "/", label: "Overview", icon: Home },
-      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/mentor", label: "QT Mentor", icon: MessageSquare },
+      { href: "/", label: "Overview", icon: HomeIcon },
+      { href: "/dashboard", label: "Dashboard", icon: DashboardIcon },
+      { href: "/mentor", label: "QT Mentor", icon: ChatIcon },
     ],
   },
   {
     heading: "Build & Simulate",
     items: [
-      { href: "/circuit-lab", label: "Circuit Lab", icon: Cpu },
-      { href: "/code-lab", label: "Code Lab", icon: Code2 },
-      { href: "/algorithms", label: "Algorithms", icon: GitBranch },
-      { href: "/impact-lab", label: "Impact QAOA", icon: FlaskConical },
+      { href: "/circuit-lab", label: "Circuit Lab", icon: CircuitIcon },
+      { href: "/code-lab", label: "Code Lab", icon: CodeIcon },
+      { href: "/algorithms", label: "Algorithms", icon: AlgoIcon },
+      { href: "/impact-lab", label: "Impact QAOA", icon: FlaskIcon },
     ],
   },
   {
     heading: "Learn & Assess",
     items: [
-      { href: "/learn", label: "Modules", icon: BookOpen },
-      { href: "/materials", label: "Study Notes", icon: FileText },
-      { href: "/animations", label: "Visual Labs", icon: Sparkles },
-      { href: "/quizzes", label: "Quizzes", icon: Trophy },
+      { href: "/learn", label: "Modules", icon: BookIcon },
+      { href: "/materials", label: "Study Notes", icon: NotesIcon },
+      { href: "/animations", label: "Visual Labs", icon: OrbitIcon },
+      { href: "/quizzes", label: "Quizzes", icon: TrophyIcon },
     ],
   },
   {
     heading: "Platform",
     items: [
-      { href: "/impact", label: "Telemetry", icon: BarChart3 },
-      { href: "/instructor", label: "Faculty", icon: Users },
+      { href: "/impact", label: "Telemetry", icon: ChartIcon },
+      { href: "/instructor", label: "Faculty", icon: UsersIcon },
+      { href: "/support", label: "Support", icon: SupportIcon },
     ],
   },
 ];
@@ -78,9 +80,16 @@ const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 function getBreadcrumb(pathname: string): string {
   if (pathname === "/") return "Overview";
   if (pathname.startsWith("/learn/")) return "Module Reader";
-  if (pathname.startsWith("/algorithms/")) return "Algorithm Dossier";
+  if (pathname.startsWith("/algorithms/")) return "Algorithm Guide";
   if (pathname.startsWith("/passport/")) return "Skill Passport";
+  if (pathname === "/admin/login") return "Admin Sign In";
+  if (pathname.startsWith("/admin")) return "Admin Console";
   if (pathname === "/auth") return "Account";
+  if (pathname === "/forgot-password") return "Password Recovery";
+  if (pathname === "/reset-password") return "Reset Password";
+  if (pathname === "/privacy") return "Privacy Policy";
+  if (pathname === "/terms") return "Terms & Conditions";
+  if (pathname === "/requests") return "Submit Request";
   if (pathname === "/offline") return "Offline Guide";
   const match = ALL_NAV_ITEMS.find((i) => i.href === pathname);
   return match ? match.label : pathname.replace("/", "");
@@ -94,12 +103,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [offline, setOffline] = useState(false);
-  const [isDark, setIsDark] = useState(true);
 
   useEffect(() => {
     const sync = () => setUser(getStoredUser());
     sync();
-    setIsDark(!document.documentElement.classList.contains("light"));
     if (getStoredUser()) {
       api.getMe().then((res) => saveAuth(undefined, res.user)).catch(() => undefined);
     }
@@ -128,20 +135,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    setIsDark((prev) => {
-      const next = !prev;
-      document.documentElement.classList.toggle("dark", next);
-      document.documentElement.classList.toggle("light", !next);
-      try {
-        localStorage.setItem("qlearn-theme-v2", next ? "dark" : "light");
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
-  }, []);
-
   const handleLogout = async () => {
     try {
       await api.logout();
@@ -164,18 +157,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return (
       <div className="flex h-full flex-col justify-between gap-4">
         <div className="space-y-4">
-          {/* Brand + Collapse */}
           <div className={`flex h-12 items-center border-b border-line px-3 ${compact ? "justify-center" : "justify-between"}`}>
             <Link
               href="/"
               onClick={() => isMobile && setMobileOpen(false)}
               className="flex min-w-0 items-center gap-2 text-ink"
             >
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent font-mono text-xs font-bold text-accent-fg">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-highlight-line bg-accent font-serif text-xs font-bold text-accent-fg">
                 Q
               </span>
               {!compact && (
-                <span className="truncate text-[13.5px] font-semibold tracking-tight">QLearn AI</span>
+                <span className="truncate font-serif text-[15px] font-semibold">QLearn AI</span>
               )}
             </Link>
             {isMobile ? (
@@ -185,7 +177,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 aria-label="Close navigation menu"
                 className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-muted hover:bg-subtle hover:text-ink"
               >
-                <X className="h-4 w-4" />
+                <XIcon className="h-4 w-4" />
               </button>
             ) : (
               !compact && (
@@ -196,7 +188,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   title="Collapse sidebar"
                   className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-subtle hover:bg-subtle hover:text-ink"
                 >
-                  <PanelLeftClose className="h-3.5 w-3.5" />
+                  <SidebarIcon className="h-4 w-4" />
                 </button>
               )
             )}
@@ -209,13 +201,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 onClick={() => setCollapsed(false)}
                 aria-label="Expand sidebar"
                 title="Expand sidebar"
-                className="flex h-8 w-full items-center justify-center rounded-md text-ink-subtle hover:bg-subtle hover:text-ink"
+                className="flex h-8 w-full items-center justify-center rounded border border-line text-ink-subtle hover:bg-subtle hover:text-ink"
               >
-                <PanelLeftOpen className="h-3.5 w-3.5" />
+                <SidebarIcon className="h-4 w-4" />
               </button>
             )}
 
-            {/* Command Menu Trigger */}
             <button
               type="button"
               onClick={() => {
@@ -223,27 +214,26 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 if (isMobile) setMobileOpen(false);
               }}
               aria-label="Open command menu"
-              className={`flex w-full items-center rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs text-ink-subtle transition hover:border-line-strong hover:text-ink-muted ${
+              className={`flex w-full items-center rounded border border-line bg-subtle px-2.5 py-1.5 text-xs text-ink-muted transition hover:border-line-strong hover:text-ink ${
                 compact ? "justify-center px-0" : "justify-between"
               }`}
             >
               <span className="flex items-center gap-2">
-                <Search className="h-3.5 w-3.5 shrink-0" />
-                {!compact && <span>Jump to…</span>}
+                <SearchIcon className="h-3.5 w-3.5 shrink-0" />
+                {!compact && <span>Search pages...</span>}
               </span>
               {!compact && (
-                <kbd className="rounded border border-line bg-subtle px-1 py-0.5 font-mono text-[10px] leading-none text-ink-subtle">
-                  ⌘K
+                <kbd className="rounded border border-line bg-surface px-1 py-0.5 font-mono text-[10px] leading-none text-ink-subtle">
+                  Ctrl+K
                 </kbd>
               )}
             </button>
 
-            {/* Grouped Navigation */}
-            <nav className="space-y-4" aria-label="Workspace navigation">
+            <nav className="space-y-4" aria-label="Primary navigation">
               {NAV_GROUPS.map((group) => (
                 <div key={group.heading} className="space-y-0.5">
                   {!compact && (
-                    <p className="px-2 pb-1 text-[10px] font-medium uppercase tracking-wider text-ink-subtle">
+                    <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-subtle">
                       {group.heading}
                     </p>
                   )}
@@ -257,51 +247,58 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                         onClick={() => isMobile && setMobileOpen(false)}
                         title={compact ? item.label : undefined}
                         aria-current={active ? "page" : undefined}
-                        className={`flex items-center rounded-md py-1.5 text-[12.5px] font-medium transition ${
+                        className={`flex items-center rounded py-1.5 text-[13px] font-medium transition ${
                           compact ? "justify-center px-0" : "justify-between gap-2 px-2"
                         } ${
                           active
-                            ? "border border-line bg-subtle text-ink"
-                            : "border border-transparent text-ink-muted hover:bg-subtle/60 hover:text-ink"
+                            ? "border border-highlight-line bg-highlight text-accent"
+                            : "border border-transparent text-ink-muted hover:bg-subtle hover:text-ink"
                         }`}
                       >
                         <span className="flex min-w-0 items-center gap-2.5">
-                          <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? "text-accent" : "text-ink-subtle"}`} />
+                          <Icon className="h-4 w-4 shrink-0" />
                           {!compact && <span className="truncate">{item.label}</span>}
                         </span>
-                        {active && !compact && (
-                          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
-                        )}
                       </Link>
                     );
                   })}
                 </div>
               ))}
+
+              {user?.role === "admin" && (
+                <div className="space-y-0.5 border-t border-line pt-3">
+                  {!compact && (
+                    <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-subtle">
+                      Governance
+                    </p>
+                  )}
+                  <Link
+                    href="/admin"
+                    onClick={() => isMobile && setMobileOpen(false)}
+                    className={`flex items-center rounded py-1.5 text-[13px] font-medium transition ${
+                      compact ? "justify-center px-0" : "gap-2.5 px-2"
+                    } ${
+                      isActive("/admin")
+                        ? "border border-highlight-line bg-highlight text-accent"
+                        : "border border-transparent text-ink-muted hover:bg-subtle hover:text-ink"
+                    }`}
+                  >
+                    <ShieldIcon className="h-4 w-4 shrink-0" />
+                    {!compact && <span className="truncate">Admin Console</span>}
+                  </Link>
+                </div>
+              )}
             </nav>
           </div>
         </div>
 
-        {/* Bottom Status & Account */}
         <div className={`space-y-2 border-t border-line py-3 ${compact ? "px-2" : "px-2.5"}`}>
           {!compact && (
-            <div className="flex items-center gap-2 rounded-md border border-line bg-surface px-2.5 py-1.5 text-[11px] text-ink-muted">
-              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${offline ? "bg-warn" : "bg-ok"}`} />
+            <div className="flex items-center gap-2 rounded border border-line bg-subtle px-2.5 py-1.5 text-[11px] text-ink-muted">
+              <span className={`h-2 w-2 shrink-0 rounded-full ${offline ? "bg-warn" : "bg-ok"}`} />
               <span className="truncate font-mono">{offline ? "Offline fallback" : "Qiskit Aer ready"}</span>
             </div>
           )}
-
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
-            title={isDark ? "Switch to light theme" : "Switch to dark theme"}
-            className={`flex w-full items-center rounded-md px-2 py-1.5 text-xs text-ink-muted transition hover:bg-subtle hover:text-ink ${
-              compact ? "justify-center" : "gap-2"
-            }`}
-          >
-            {isDark ? <Sun className="h-3.5 w-3.5 shrink-0" /> : <Moon className="h-3.5 w-3.5 shrink-0" />}
-            {!compact && <span>{isDark ? "Light mode" : "Dark mode"}</span>}
-          </button>
 
           {user ? (
             <div className={`flex items-center gap-1.5 ${compact ? "flex-col" : ""}`}>
@@ -309,7 +306,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 href="/dashboard"
                 onClick={() => isMobile && setMobileOpen(false)}
                 title={user.full_name}
-                className={`flex min-w-0 flex-1 items-center gap-2 rounded-md border border-line bg-surface px-2 py-1.5 text-xs font-medium text-ink hover:bg-subtle ${
+                className={`flex min-w-0 flex-1 items-center gap-2 rounded border border-line bg-surface px-2 py-1.5 text-xs font-medium text-ink hover:bg-subtle ${
                   compact ? "w-full justify-center px-0" : ""
                 }`}
               >
@@ -323,9 +320,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 onClick={handleLogout}
                 aria-label="Sign out"
                 title="Sign out"
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line text-ink-subtle hover:bg-subtle hover:text-err"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded border border-line text-ink-subtle hover:bg-subtle hover:text-err"
               >
-                <LogOut className="h-3.5 w-3.5" />
+                <LogOutIcon className="h-3.5 w-3.5" />
               </button>
             </div>
           ) : (
@@ -343,7 +340,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   onClick={() => isMobile && setMobileOpen(false)}
                   className="sci-btn-primary flex-1 py-1.5 text-xs"
                 >
-                  Join
+                  Register
                 </Link>
               )}
             </div>
@@ -354,86 +351,74 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="flex min-h-screen bg-transparent text-ink">
-      {/* Persistent Desktop Sidebar Rail */}
+    <div className="flex min-h-screen bg-canvas text-ink">
       <aside
-        className={`hidden shrink-0 border-r border-line bg-rail/80 backdrop-blur-md transition-[width] duration-150 lg:sticky lg:top-0 lg:block lg:h-screen print:hidden ${
-          collapsed ? "w-[56px]" : "w-[228px]"
+        className={`hidden shrink-0 border-r border-line bg-rail lg:sticky lg:top-0 lg:block lg:h-screen lg:overflow-y-auto ${
+          collapsed ? "w-[56px]" : "w-[232px]"
         }`}
       >
         {renderRailContent(false)}
       </aside>
 
-      {/* Mobile Slide-Over Drawer */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-50 flex lg:hidden print:hidden"
+          className="fixed inset-0 z-50 flex lg:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Navigation drawer"
         >
-          <div
-            className="fixed inset-0 bg-black/60"
-            onClick={() => setMobileOpen(false)}
-          />
-          <aside className="relative z-10 h-full w-64 border-r border-line bg-rail shadow-2xl backdrop-blur-xl">
+          <div className="fixed inset-0 bg-ink/40" onClick={() => setMobileOpen(false)} />
+          <aside className="relative z-10 h-full w-64 overflow-y-auto border-r border-line bg-rail shadow-xl">
             {renderRailContent(true)}
           </aside>
         </div>
       )}
 
-      {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
+        <AnnouncementBar />
+
         {offline && (
-          <div className="flex items-center justify-center gap-2 border-b border-warn/20 bg-warn-soft px-4 py-1.5 text-xs font-medium text-warn print:hidden">
-            <WifiOff className="h-3.5 w-3.5 shrink-0" />
-            Offline mode — cached pages and the ≤4-qubit local fallback stay active.
+          <div className="flex items-center justify-center gap-2 border-b border-warn/30 bg-warn-soft px-4 py-1.5 text-xs font-medium text-warn">
+            <WifiOffIcon className="h-3.5 w-3.5 shrink-0" />
+            Offline mode: cached pages and the local 4-qubit fallback remain active.
           </div>
         )}
 
-        {/* Slim 48px Sticky Breadcrumb Bar */}
-        <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line bg-rail/85 px-4 backdrop-blur-md sm:px-6 print:hidden">
+        <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line bg-rail px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5 text-xs">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation menu"
-              className="inline-flex h-7 w-7 items-center justify-center rounded border border-line text-ink-muted hover:bg-subtle lg:hidden"
+              className="inline-flex h-8 w-8 items-center justify-center rounded border border-line text-ink-muted hover:bg-subtle lg:hidden"
             >
-              <Menu className="h-3.5 w-3.5" />
+              <MenuIcon className="h-4 w-4" />
             </button>
-            <Link href="/" className="hidden text-ink-subtle hover:text-ink sm:inline">
+            <Link href="/" className="hidden text-ink-subtle hover:text-accent sm:inline">
               QLearn AI
             </Link>
             <span className="hidden text-ink-subtle sm:inline">/</span>
-            <span className="truncate font-medium text-ink">{crumb}</span>
+            <span className="truncate font-semibold text-ink">{crumb}</span>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setCmdOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-1 text-[11px] text-ink-muted hover:border-line-strong hover:text-ink lg:hidden"
-              aria-label="Search commands"
+            <Link
+              href="/support"
+              className="hidden rounded border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-muted hover:border-accent hover:text-accent sm:inline-flex"
             >
-              <Search className="h-3 w-3" />
-              <span className="font-mono">⌘K</span>
-            </button>
+              Support
+            </Link>
             {pathname !== "/mentor" && (
               <Link
                 href="/mentor"
-                className="hidden items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-muted transition hover:border-line-strong hover:text-ink sm:inline-flex"
+                className="hidden items-center gap-1.5 rounded border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-muted hover:border-accent hover:text-accent sm:inline-flex"
               >
-                <MessageSquare className="h-3 w-3 text-accent" />
                 Ask QT
               </Link>
             )}
             {pathname !== "/circuit-lab" && (
-              <Link
-                href="/circuit-lab"
-                className="sci-btn-primary px-2.5 py-1 text-xs"
-              >
-                Open Lab
+              <Link href="/circuit-lab" className="sci-btn-primary px-3 py-1 text-xs">
+                Open Circuit Lab
               </Link>
             )}
           </div>
@@ -443,39 +428,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           className={
             isWorkspaceRoute
               ? "w-full flex-1"
-              : "mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6 lg:py-9"
+              : "mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:py-10"
           }
         >
           {children}
         </main>
 
-        {!isWorkspaceRoute && (
-          <footer className="border-t border-line bg-rail/80 backdrop-blur-md print:hidden">
-            <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-[11px] text-ink-subtle sm:flex-row sm:items-center sm:justify-between sm:px-6">
-              <p>
-                <span className="font-medium text-ink-muted">QLearn AI</span>
-                <span className="mx-2 text-line-strong">·</span>
-                Interactive quantum learning &amp; Qiskit Aer workbench
-              </p>
-              <div className="flex flex-wrap gap-x-4 gap-y-1">
-                <Link href="/animations" className="hover:text-ink">Visual Labs</Link>
-                <Link href="/quizzes" className="hover:text-ink">Quizzes</Link>
-                <Link href="/impact-lab" className="hover:text-ink">QAOA Lab</Link>
-                <Link href="/impact" className="hover:text-ink">Telemetry</Link>
-                <Link href="/instructor" className="hover:text-ink">Faculty</Link>
-                <Link href="/offline" className="hover:text-ink">Offline</Link>
-              </div>
-            </div>
-          </footer>
-        )}
+        {!isWorkspaceRoute && <Footer />}
       </div>
 
-      <CommandPalette
-        open={cmdOpen}
-        onClose={() => setCmdOpen(false)}
-        isDark={isDark}
-        onToggleTheme={toggleTheme}
-      />
+      <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
     </div>
   );
 }

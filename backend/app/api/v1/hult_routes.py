@@ -102,8 +102,8 @@ def _build_passport_core(user: User, db: Session) -> Dict[str, Any]:
 def _sign_passport_core(core: Dict[str, Any]) -> str:
     settings = get_settings()
     canonical = json.dumps(core, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    key = (settings.jwt_secret_key or "").encode("utf-8")
-    return hmac.new(key, b"qlearn-passport-v1:" + canonical, hashlib.sha256).hexdigest()
+    raw_secret = settings.passport_signing_secret.strip() or settings.jwt_secret_key or ""
+    return hmac.new(raw_secret.encode("utf-8"), b"qlearn-passport-v1:" + canonical, hashlib.sha256).hexdigest()
 
 
 def _authorize_passport_read(user: User, requester: Optional[User]) -> None:
@@ -112,8 +112,8 @@ def _authorize_passport_read(user: User, requester: Optional[User]) -> None:
     if requester is not None and (requester.id == user.id or requester.role == "admin"):
         return
     raise HTTPException(
-        status_code=403,
-        detail="This learner's Quantum Skill Passport is private. The owner can enable sharing from their Dashboard.",
+        status_code=404,
+        detail="Learner passport not found or private.",
     )
 
 
@@ -258,20 +258,21 @@ def verify_skill_passport(
     current_user: Optional[User] = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
+    if not digest or not digest.strip():
+        raise HTTPException(status_code=400, detail="A digest query parameter is required for verification.")
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
-        raise HTTPException(status_code=404, detail="Learner passport not found.")
+        raise HTTPException(status_code=404, detail="Learner passport not found or private.")
     _authorize_passport_read(user, current_user)
 
     core = _build_passport_core(user, db)
     expected = _sign_passport_core(core)
-    matches = True if not digest else hmac.compare_digest(expected, digest.strip().lower())
+    matches = hmac.compare_digest(expected, digest.strip().lower())
 
     return {
         "user_id": user.id,
         "valid": matches,
-        "digest": expected,
-        "provided_digest_checked": bool(digest),
+        "provided_digest_checked": True,
         "algorithm": "HMAC-SHA256",
         "verified_at": datetime.now(timezone.utc).isoformat(),
     }

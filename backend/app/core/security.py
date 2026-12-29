@@ -1,7 +1,14 @@
-"""Authentication, password hashing (bcrypt), JWT handling, HttpOnly cookie support, and revocation."""
+"""Authentication, password hashing (bcrypt), JWT handling, HttpOnly cookies, TOTP MFA, PKCE, and RBAC."""
 
+import base64
 from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
+import secrets
+import struct
+import time
 from typing import Optional
+from urllib.parse import urlparse
 import uuid
 import bcrypt
 import jwt
@@ -16,6 +23,7 @@ from app.models.models import User, RevokedToken
 bearer_scheme = HTTPBearer(auto_error=False)
 
 MAX_PASSWORD_UTF8_BYTES = 72
+_DUMMY_BCRYPT_HASH = bcrypt.hashpw(b"qlearn-timing-defense-dummy-pass", bcrypt.gensalt(rounds=12)).decode("utf-8")
 
 
 def hash_password(password: str) -> str:
@@ -36,7 +44,94 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         return False
 
 
-def create_access_token(user_id: str, email: str) -> tuple[str, str, datetime]:
+def dummy_verify_password(plain_password: str) -> None:
+    """Constant-effort dummy bcrypt verification to mitigate login email timing enumeration."""
+    try:
+        pw_bytes = (plain_password or "x").encode("utf-8")[:MAX_PASSWORD_UTF8_BYTES]
+        bcrypt.checkpw(pw_bytes, _DUMMY_BCRYPT_HASH.encode("utf-8"))
+    except Exception:
+        pass
+
+
+def hash_secret_code(code: str, purpose: str = "password-reset") -> str:
+    settings = get_settings()
+    key = (settings.jwt_secret_key or "").encode("utf-8")
+    msg = f"qlearn:{purpose}:{code}".encode("utf-8")
+    return hmac.new(key, msg, hashlib.sha256).hexdigest()
+
+
+def generate_pkce_pair() -> tuple[str, str]:
+    verifier = secrets.token_urlsafe(48)
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+    return verifier, challenge
+
+
+def generate_totp_secret() -> str:
+    return base64.b32encode(secrets.token_bytes(20)).decode("ascii").rstrip("=")
+
+
+def _totp_at(secret_b32: str, counter: int) -> str:
+    padded = secret_b32.strip().upper().replace(" ", "")
+    padded += "=" * ((8 - len(padded) % 8) % 8)
+    key = base64.b32decode(padded, casefold=True)
+    msg = struct.pack(">Q", counter)
+    digest = hmac.new(key, msg, hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    code_int = (struct.unpack(">I", digest[offset : offset + 4])[0] & 0x7FFFFFFF) % 1_000_000
+    return f"{code_int:06d}"
+
+
+def verify_totp_code(secret_b32: str, code: str, window: int = 1) -> bool:
+    if not secret_b32 or not code or not code.strip().isdigit() or len(code.strip()) != 6:
+        return False
+    now_step = int(time.time()) // 30
+    cleaned = code.strip()
+    for offset in range(-window, window + 1):
+        if hmac.compare_digest(_totp_at(secret_b32, now_step + offset), cleaned):
+            return True
+    return False
+
+
+def totp_provisioning_uri(secret_b32: str, email: str, issuer: str = "QLearn AI") -> str:
+    from urllib.parse import quote
+
+    return f"otpauth://totp/{quote(issuer)}:{quote(email)}?secret={secret_b32}&issuer={quote(issuer)}&digits=6&period=30"
+
+
+def create_signed_ephemeral_token(payload: dict, ttl_seconds: int = 600, typ: str = "oauth_state") -> str:
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    body = {
+        **payload,
+        "iss": "qlearn-ai",
+        "aud": "qlearn-ai-api",
+        "typ": typ,
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(seconds=ttl_seconds)).timestamp()),
+    }
+    return jwt.encode(body, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+
+def decode_ephemeral_token(token: str, expected_typ: str) -> Optional[dict]:
+    settings = get_settings()
+    try:
+        decoded = jwt.decode(
+            token,
+            settings.jwt_secret_key,
+            algorithms=[settings.jwt_algorithm],
+            issuer="qlearn-ai",
+            audience="qlearn-ai-api",
+            options={"require": ["exp", "iss", "aud", "iat", "typ"]},
+        )
+        if decoded.get("typ") != expected_typ:
+            return None
+        return decoded
+    except Exception:
+        return None
+
+
+def create_access_token(user_id: str, email: str, token_version: int = 0) -> tuple[str, str, datetime]:
     settings = get_settings()
     jti = str(uuid.uuid4())
     now = datetime.now(timezone.utc)
@@ -45,6 +140,7 @@ def create_access_token(user_id: str, email: str) -> tuple[str, str, datetime]:
         "sub": user_id,
         "email": email,
         "jti": jti,
+        "ver": int(token_version),
         "iss": "qlearn-ai",
         "aud": "qlearn-ai-api",
         "typ": "access",
@@ -100,8 +196,6 @@ def _verify_cookie_csrf_origin(request: Request) -> None:
         return
     referer = request.headers.get("referer")
     if referer:
-        from urllib.parse import urlparse
-
         parsed = urlparse(referer)
         ref_origin = f"{parsed.scheme}://{parsed.netloc}".rstrip("/")
         if ref_origin not in allowed:
@@ -109,6 +203,13 @@ def _verify_cookie_csrf_origin(request: Request) -> None:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Cross-origin cookie request rejected.",
             )
+        return
+    # In non-development environments, reject mutating cookie requests with neither Origin nor Referer
+    if settings.environment.lower() not in {"development", "dev", "test", "testing"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Missing origin header on cookie-authenticated request.",
+        )
 
 
 def extract_raw_token(
@@ -163,6 +264,17 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User account not found.",
         )
+    token_ver = int(payload.get("ver", 0))
+    if int(getattr(user, "token_version", 0) or 0) != token_ver:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session invalidated. Please sign in again.",
+        )
+    if getattr(user, "account_status", "active") != "active":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account is currently inactive or suspended.",
+        )
     return user
 
 
@@ -178,3 +290,12 @@ def get_optional_user(
         return get_current_user(request=request, credentials=credentials, db=db)
     except HTTPException:
         return None
+
+
+def require_admin(current_user: User = Depends(get_current_user)) -> User:
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator access required.",
+        )
+    return current_user

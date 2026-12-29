@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, Check, ShieldCheck } from "lucide-react";
+import { ArrowRightIcon as ArrowRight, CheckIcon as Check, ShieldIcon as ShieldCheck } from "@/components/Icons";
 import { api } from "@/lib/api";
 import type { ImpactMetrics } from "@/lib/types";
 
@@ -70,7 +70,7 @@ export default function ImpactTelemetryPage() {
                 { label: "Quiz Attempts Graded", val: data.metrics.quiz_attempts },
                 {
                   label: "Cohort Avg Quiz Score",
-                  val: data.metrics.average_quiz_score !== null ? `${data.metrics.average_quiz_score}%` : "—",
+                  val: data.metrics.average_quiz_score !== null ? `${data.metrics.average_quiz_score}%` : " - ",
                 },
                 { label: "Active Educators", val: data.metrics.educators },
               ].map((kpi, idx) => (

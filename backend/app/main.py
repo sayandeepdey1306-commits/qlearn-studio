@@ -17,7 +17,7 @@ import qiskit
 import qiskit_aer
 from sqlalchemy import text
 
-from app.api.v1 import auth, hult_routes, learning_routes, quantum_routes
+from app.api.v1 import admin_routes, auth, community_routes, hult_routes, learning_routes, quantum_routes
 from app.core.config import get_settings
 from app.core.database import Base, SessionLocal, engine
 from app.db.seed import seed_database
@@ -54,6 +54,14 @@ def _apply_security_headers(headers: dict | Response.headers.__class__, is_prod:
 
 
 def _select_rate_bucket(path: str, settings) -> tuple[str, int]:
+    if path in {
+        "/api/v1/auth/forgot-password",
+        "/api/v1/auth/reset-password",
+        "/api/v1/auth/admin/login",
+        "/api/v1/support",
+        "/api/v1/requests",
+    }:
+        return "sensitive", settings.sensitive_rate_limit_per_minute
     if path.startswith("/api/v1/auth/"):
         return "auth", settings.auth_rate_limit_per_minute
     if (
@@ -133,14 +141,14 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
-        description="QLearn AI — AI-Based Interactive Quantum Algorithm Learning Platform (SIH26140)",
+        description="QLearn AI: Interactive Quantum Algorithm Learning Platform",
         lifespan=lifespan,
         docs_url=None if is_prod else "/docs",
         redoc_url=None if is_prod else "/redoc",
         openapi_url=None if is_prod else "/openapi.json",
     )
 
-    origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
+    origins = [o.strip().rstrip("/") for o in settings.cors_origins.split(",") if o.strip()]
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
@@ -212,16 +220,22 @@ def create_app() -> FastAPI:
         if request.url.path != "/health" and request.method != "OPTIONS":
             client_ip = request.client.host if request.client else "unknown"
             if settings.trusted_proxy_headers:
-                fwd = request.headers.get("X-Forwarded-For")
-                if fwd:
-                    client_ip = fwd.split(",")[0].strip()[:64] or client_ip
+                real_ip = request.headers.get("X-Real-IP") or request.headers.get("x-vercel-forwarded-for")
+                if real_ip:
+                    client_ip = real_ip.split(",")[0].strip()[:64] or client_ip
+                else:
+                    fwd = request.headers.get("X-Forwarded-For")
+                    if fwd:
+                        parts = [p.strip() for p in fwd.split(",") if p.strip()]
+                        client_ip = parts[-1][:64] if parts else client_ip
             bucket_name, limit = _select_rate_bucket(request.url.path, settings)
             if not _check_rate_limit(f"{bucket_name}:{client_ip}", limit, settings.rate_limit_max_clients):
                 headers = {"X-Request-ID": req_id, "Retry-After": "60"}
                 req_origin = request.headers.get("origin")
-                if req_origin and req_origin in origins:
+                if req_origin and req_origin.rstrip("/") in origins:
                     headers["Access-Control-Allow-Origin"] = req_origin
                     headers["Access-Control-Allow-Credentials"] = "true"
+                    headers["Vary"] = "Origin"
                 resp = JSONResponse(
                     status_code=429,
                     content={
@@ -239,6 +253,17 @@ def create_app() -> FastAPI:
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         response.headers["X-Request-ID"] = req_id
         _apply_security_headers(response.headers, is_prod)
+        if any(
+            request.url.path.startswith(p)
+            for p in (
+                "/api/v1/auth/",
+                "/api/v1/passport/",
+                "/api/v1/progress",
+                "/api/v1/instructor/",
+                "/api/v1/admin/",
+            )
+        ):
+            response.headers["Cache-Control"] = "no-store"
         # Safe structured logging — never log bodies, passwords, tokens, or API keys
         logger.info(
             "req_id=%s method=%s path=%s status=%s duration_ms=%.2f",
@@ -282,6 +307,8 @@ def create_app() -> FastAPI:
     app.include_router(quantum_routes.router, prefix="/api/v1")
     app.include_router(learning_routes.router, prefix="/api/v1")
     app.include_router(hult_routes.router, prefix="/api/v1")
+    app.include_router(community_routes.router, prefix="/api/v1")
+    app.include_router(admin_routes.router, prefix="/api/v1")
 
     return app
 

@@ -3,97 +3,88 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity,
-  BarChart3,
-  BookOpen,
-  Code2,
-  Cpu,
-  FileText,
-  FlaskConical,
-  GitBranch,
-  Home,
-  LayoutDashboard,
-  MessageSquare,
-  Moon,
-  Search,
-  Sparkles,
-  Sun,
-  Trophy,
-  Users,
-  WifiOff,
-} from "lucide-react";
+  ActivityIcon,
+  AlgoIcon,
+  BookIcon,
+  ChartIcon,
+  ChatIcon,
+  CircuitIcon,
+  CodeIcon,
+  DashboardIcon,
+  FlaskIcon,
+  HomeIcon,
+  InboxIcon,
+  NotesIcon,
+  OrbitIcon,
+  SearchIcon,
+  ShieldIcon,
+  SupportIcon,
+  TrophyIcon,
+  UsersIcon,
+  WifiOffIcon,
+} from "@/components/Icons";
 
 interface CommandItem {
   id: string;
   label: string;
-  group: string;
   hint: string;
-  icon: React.ReactNode;
+  group: string;
+  icon: React.ComponentType<{ className?: string }>;
   action: () => void;
-}
-
-interface CommandPaletteProps {
-  open: boolean;
-  onClose: () => void;
-  isDark: boolean;
-  onToggleTheme: () => void;
 }
 
 export default function CommandPalette({
   open,
   onClose,
-  isDark,
-  onToggleTheme,
-}: CommandPaletteProps) {
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
   const router = useRouter();
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
 
   const items = useMemo<CommandItem[]>(() => {
     const go = (href: string) => () => {
-      router.push(href);
       onClose();
+      router.push(href);
     };
     return [
-      { id: "home", label: "Overview", group: "Workspace", hint: "/", icon: <Home className="h-3.5 w-3.5" />, action: go("/") },
-      { id: "dashboard", label: "Dashboard & Learning Map", group: "Workspace", hint: "/dashboard", icon: <LayoutDashboard className="h-3.5 w-3.5" />, action: go("/dashboard") },
-      { id: "mentor", label: "Ask QT Mentor", group: "Workspace", hint: "/mentor", icon: <MessageSquare className="h-3.5 w-3.5" />, action: go("/mentor") },
-      { id: "circuit-lab", label: "Circuit Lab", group: "Build & Simulate", hint: "1–8q Aer composer", icon: <Cpu className="h-3.5 w-3.5" />, action: go("/circuit-lab") },
-      { id: "code-lab", label: "Code Lab", group: "Build & Simulate", hint: "AST-safe Qiskit DSL", icon: <Code2 className="h-3.5 w-3.5" />, action: go("/code-lab") },
-      { id: "algorithms", label: "Algorithms Directory", group: "Build & Simulate", hint: "6 verified algos", icon: <GitBranch className="h-3.5 w-3.5" />, action: go("/algorithms") },
-      { id: "impact-lab", label: "Impact QAOA Lab", group: "Build & Simulate", hint: "MaxCut graphs", icon: <FlaskConical className="h-3.5 w-3.5" />, action: go("/impact-lab") },
-      { id: "learn", label: "Learning Modules", group: "Learn & Assess", hint: "11 essays", icon: <BookOpen className="h-3.5 w-3.5" />, action: go("/learn") },
-      { id: "materials", label: "Course Study Notes", group: "Learn & Assess", hint: "39 revision sheets", icon: <FileText className="h-3.5 w-3.5" />, action: go("/materials") },
-      { id: "animations", label: "Visual Labs & Bloch", group: "Learn & Assess", hint: "9 interactives", icon: <Sparkles className="h-3.5 w-3.5" />, action: go("/animations") },
-      { id: "quizzes", label: "Quizzes & Challenges", group: "Learn & Assess", hint: "Backend-graded", icon: <Trophy className="h-3.5 w-3.5" />, action: go("/quizzes") },
-      { id: "algo-dj", label: "Deutsch–Jozsa", group: "Algorithms", hint: "2q oracle", icon: <GitBranch className="h-3.5 w-3.5" />, action: go("/algorithms/deutsch-jozsa") },
-      { id: "algo-grover", label: "Grover's Search", group: "Algorithms", hint: "O(√N) boost", icon: <GitBranch className="h-3.5 w-3.5" />, action: go("/algorithms/grover-search") },
-      { id: "algo-tele", label: "Quantum Teleportation", group: "Algorithms", hint: "3q feed-forward", icon: <GitBranch className="h-3.5 w-3.5" />, action: go("/algorithms/quantum-teleportation") },
-      { id: "algo-qaoa", label: "QAOA MaxCut", group: "Algorithms", hint: "COBYLA loop", icon: <GitBranch className="h-3.5 w-3.5" />, action: go("/algorithms/qaoa") },
-      { id: "algo-vqe", label: "VQE (H₂ STO-3G)", group: "Algorithms", hint: "Ground state", icon: <GitBranch className="h-3.5 w-3.5" />, action: go("/algorithms/vqe") },
-      { id: "algo-bv", label: "Bernstein–Vazirani", group: "Algorithms", hint: "4q hidden string", icon: <GitBranch className="h-3.5 w-3.5" />, action: go("/algorithms/bernstein-vazirani") },
-      { id: "algo-qft", label: "Quantum Fourier Transform", group: "Algorithms", hint: "2q starter IR", icon: <GitBranch className="h-3.5 w-3.5" />, action: go("/algorithms/qft") },
-      { id: "algo-sdc", label: "Superdense Coding", group: "Algorithms", hint: "2 bits / 1 qubit", icon: <GitBranch className="h-3.5 w-3.5" />, action: go("/algorithms/superdense-coding") },
-      { id: "algo-bb84", label: "BB84 QKD", group: "Algorithms", hint: "Cryptography", icon: <GitBranch className="h-3.5 w-3.5" />, action: go("/algorithms/bb84") },
-      { id: "algo-qpe", label: "Quantum Phase Estimation", group: "Algorithms", hint: "Eigenphase", icon: <GitBranch className="h-3.5 w-3.5" />, action: go("/algorithms/qpe") },
-      { id: "algo-shor", label: "Shor's Algorithm", group: "Algorithms", hint: "Factoring guide", icon: <GitBranch className="h-3.5 w-3.5" />, action: go("/algorithms/shor") },
-      { id: "impact", label: "Impact Telemetry", group: "Platform", hint: "Live DB counters", icon: <BarChart3 className="h-3.5 w-3.5" />, action: go("/impact") },
-      { id: "instructor", label: "Faculty Console", group: "Platform", hint: "Educator RBAC", icon: <Users className="h-3.5 w-3.5" />, action: go("/instructor") },
-      { id: "offline", label: "Offline Guide", group: "Platform", hint: "PWA status", icon: <WifiOff className="h-3.5 w-3.5" />, action: go("/offline") },
-      { id: "theme", label: isDark ? "Switch to Light Theme" : "Switch to Dark Theme", group: "Actions", hint: "Appearance", icon: isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />, action: () => { onToggleTheme(); onClose(); } },
-      { id: "auth", label: "Sign In / Register", group: "Actions", hint: "/auth", icon: <Activity className="h-3.5 w-3.5" />, action: go("/auth") },
+      { id: "home", label: "Overview", hint: "Homepage", group: "Navigation", icon: HomeIcon, action: go("/") },
+      { id: "dash", label: "Dashboard", hint: "Progress & saved circuits", group: "Navigation", icon: DashboardIcon, action: go("/dashboard") },
+      { id: "mentor", label: "QT Mentor", hint: "Grounded tutor", group: "Navigation", icon: ChatIcon, action: go("/mentor") },
+      { id: "lab", label: "Circuit Lab", hint: "1 to 8 qubits, 12 gates, noise", group: "Build & Simulate", icon: CircuitIcon, action: go("/circuit-lab") },
+      { id: "code", label: "Code Lab", hint: "AST-validated parser", group: "Build & Simulate", icon: CodeIcon, action: go("/code-lab") },
+      { id: "impact-lab", label: "Impact QAOA Lab", hint: "Weighted MaxCut", group: "Build & Simulate", icon: FlaskIcon, action: go("/impact-lab") },
+      { id: "learn", label: "Learning Modules", hint: "11 progressive essays", group: "Learn & Assess", icon: BookIcon, action: go("/learn") },
+      { id: "materials", label: "Study Notes", hint: "39 structured sheets", group: "Learn & Assess", icon: NotesIcon, action: go("/materials") },
+      { id: "anim", label: "Visual Labs", hint: "9 concept animations", group: "Learn & Assess", icon: OrbitIcon, action: go("/animations") },
+      { id: "quizzes", label: "Quizzes & Challenges", hint: "Backend-graded", group: "Learn & Assess", icon: TrophyIcon, action: go("/quizzes") },
+      { id: "impact", label: "Live Telemetry", hint: "Database counters", group: "Platform", icon: ChartIcon, action: go("/impact") },
+      { id: "faculty", label: "Faculty Console", hint: "Educator analytics", group: "Platform", icon: UsersIcon, action: go("/instructor") },
+      { id: "support", label: "Support", hint: "Help & ticket submission", group: "Platform", icon: SupportIcon, action: go("/support") },
+      { id: "requests", label: "Submit Request", hint: "Verification & access requests", group: "Platform", icon: InboxIcon, action: go("/requests") },
+      { id: "admin", label: "Admin Console", hint: "Separate administrator login", group: "Platform", icon: ShieldIcon, action: go("/admin/login") },
+      { id: "offline", label: "Offline Guide", hint: "Local fallback mode", group: "Platform", icon: WifiOffIcon, action: go("/offline") },
+      { id: "algos", label: "All Algorithms", hint: "16 domains", group: "Algorithms", icon: AlgoIcon, action: go("/algorithms") },
+      { id: "dj", label: "Deutsch-Jozsa", hint: "Oracle", group: "Algorithms", icon: AlgoIcon, action: go("/algorithms/deutsch-jozsa") },
+      { id: "grover", label: "Grover's Search", hint: "Search", group: "Algorithms", icon: AlgoIcon, action: go("/algorithms/grover-search") },
+      { id: "tp", label: "Quantum Teleportation", hint: "Dynamic if_test", group: "Algorithms", icon: AlgoIcon, action: go("/algorithms/quantum-teleportation") },
+      { id: "qaoa", label: "QAOA MaxCut", hint: "Variational", group: "Algorithms", icon: ActivityIcon, action: go("/algorithms/qaoa") },
+      { id: "vqe", label: "VQE (H2)", hint: "Chemistry", group: "Algorithms", icon: AlgoIcon, action: go("/algorithms/vqe") },
+      { id: "bv", label: "Bernstein-Vazirani", hint: "Hidden bitstring", group: "Algorithms", icon: AlgoIcon, action: go("/algorithms/bernstein-vazirani") },
     ];
-  }, [router, onClose, isDark, onToggleTheme]);
+  }, [onClose, router]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return items;
     return items.filter(
-      (it) =>
-        it.label.toLowerCase().includes(q) ||
-        it.group.toLowerCase().includes(q) ||
-        it.hint.toLowerCase().includes(q)
+      (i) =>
+        i.label.toLowerCase().includes(q) ||
+        i.hint.toLowerCase().includes(q) ||
+        i.group.toLowerCase().includes(q)
     );
   }, [items, query]);
 
@@ -101,15 +92,13 @@ export default function CommandPalette({
     if (open) {
       setQuery("");
       setActiveIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 0);
+      setTimeout(() => inputRef.current?.focus(), 10);
     }
   }, [open]);
 
   useEffect(() => {
-    if (activeIndex >= filtered.length) {
-      setActiveIndex(Math.max(0, filtered.length - 1));
-    }
-  }, [filtered.length, activeIndex]);
+    setActiveIndex(0);
+  }, [query]);
 
   useEffect(() => {
     if (!open) return;
@@ -119,10 +108,10 @@ export default function CommandPalette({
         onClose();
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
-        setActiveIndex((i) => Math.min(filtered.length - 1, i + 1));
+        setActiveIndex((prev) => (filtered.length ? (prev + 1) % filtered.length : 0));
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
-        setActiveIndex((i) => Math.max(0, i - 1));
+        setActiveIndex((prev) => (filtered.length ? (prev - 1 + filtered.length) % filtered.length : 0));
       } else if (e.key === "Enter" && filtered[activeIndex]) {
         e.preventDefault();
         filtered[activeIndex].action();
@@ -136,25 +125,24 @@ export default function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/55 px-4 pt-[14vh] backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-ink/45 px-4 pt-24"
       role="dialog"
       aria-modal="true"
-      aria-label="Command palette"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      aria-label="Command menu"
+      onClick={onClose}
     >
-      <div className="w-full max-w-lg overflow-hidden rounded-xl border border-line-strong bg-elevated shadow-2xl">
+      <div
+        className="w-full max-w-lg overflow-hidden rounded-lg border border-line-strong bg-surface shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center gap-2.5 border-b border-line px-3.5 py-2.5">
-          <Search className="h-4 w-4 shrink-0 text-ink-subtle" />
+          <SearchIcon className="h-4 w-4 shrink-0 text-ink-subtle" />
           <input
             ref={inputRef}
+            type="text"
             value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActiveIndex(0);
-            }}
-            placeholder="Jump to a page, algorithm, or action…"
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Jump to a module, algorithm, lab, or tool..."
             className="w-full bg-transparent text-sm text-ink placeholder:text-ink-subtle focus:outline-none"
           />
           <kbd className="rounded border border-line bg-subtle px-1.5 py-0.5 font-mono text-[10px] text-ink-subtle">
@@ -162,40 +150,36 @@ export default function CommandPalette({
           </kbd>
         </div>
 
-        <div className="sci-scroll max-h-80 overflow-y-auto p-1.5">
+        <ul className="sci-scroll max-h-80 overflow-y-auto p-1.5" role="listbox">
           {filtered.length === 0 ? (
-            <p className="px-3 py-8 text-center text-xs text-ink-subtle">
-              No matching routes or actions.
-            </p>
+            <li className="px-3 py-6 text-center text-xs text-ink-subtle">
+              No matching commands for &ldquo;{query}&rdquo;.
+            </li>
           ) : (
             filtered.map((item, idx) => {
-              const selected = idx === activeIndex;
+              const Icon = item.icon;
+              const active = idx === activeIndex;
               return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onMouseEnter={() => setActiveIndex(idx)}
-                  onClick={item.action}
-                  className={`flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-2 text-left text-xs transition ${
-                    selected ? "bg-accent-soft text-ink" : "text-ink-muted hover:bg-subtle hover:text-ink"
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <span className={selected ? "text-accent" : "text-ink-subtle"}>{item.icon}</span>
-                    <span className="truncate font-medium">{item.label}</span>
-                    <span className="shrink-0 text-[10px] text-ink-subtle">{item.group}</span>
-                  </span>
-                  <span className="shrink-0 font-mono text-[10px] text-ink-subtle">{item.hint}</span>
-                </button>
+                <li key={item.id} role="option" aria-selected={active}>
+                  <button
+                    type="button"
+                    onClick={item.action}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    className={`flex w-full items-center justify-between gap-3 rounded px-2.5 py-2 text-left text-xs transition ${
+                      active ? "bg-highlight text-highlight-ink" : "text-ink-muted hover:bg-subtle hover:text-ink"
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <Icon className="h-4 w-4 shrink-0 text-accent" />
+                      <span className="truncate font-medium text-ink">{item.label}</span>
+                    </span>
+                    <span className="shrink-0 truncate text-[11px] text-ink-subtle">{item.hint}</span>
+                  </button>
+                </li>
               );
             })
           )}
-        </div>
-
-        <div className="flex items-center justify-between border-t border-line bg-rail px-3.5 py-2 text-[10px] text-ink-subtle">
-          <span>↑↓ navigate · ↵ open</span>
-          <span>QLearn AI Command</span>
-        </div>
+        </ul>
       </div>
     </div>
   );

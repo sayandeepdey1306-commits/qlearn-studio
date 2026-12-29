@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Bot, Play, Send, ShieldAlert, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { ChatIcon as Bot, PlayIcon as Play, SendIcon as Send, ShieldAlertIcon as ShieldAlert, ShieldIcon as ShieldCheck, OrbitIcon as Sparkles, TrashIcon as Trash2 } from "@/components/Icons";
 import { api, getStoredUser } from "@/lib/api";
 import type { CircuitIR, MentorLanguage, MentorResponse, SimulationResult } from "@/lib/types";
 

@@ -376,7 +376,8 @@ def test_mentor_history_simulations_list_and_references_endpoints(client):
     refs = client.get("/api/v1/meta/references")
     assert refs.status_code == 200
     assert len(refs.json()["references"]) == 5
-    assert len(refs.json()["team_members"]) == 7
+    assert "team_members" not in refs.json()
+    assert "problem_statement_id" not in refs.json()
 
 
 # ---------- Milestone 6 Audit Remediation Regressions ----------

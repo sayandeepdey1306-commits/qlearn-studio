@@ -583,8 +583,30 @@ def seed_database(db: Session) -> None:
             except IntegrityError:
                 db.rollback()
 
-    # Seed demo educator account in development/test ONLY (never in production).
+    # Optional env-only administrator bootstrap (zero hardcoded credentials)
     settings = get_settings()
+    admin_email = settings.admin_bootstrap_email.strip().lower()
+    admin_pw = settings.admin_bootstrap_password
+    if admin_email and admin_pw and len(admin_pw) >= 12:
+        try:
+            existing_admin = db.query(User).filter(User.email == admin_email).first()
+            if not existing_admin:
+                db.add(
+                    User(
+                        email=admin_email,
+                        full_name="Platform Administrator",
+                        password_hash=hash_password(admin_pw),
+                        role="admin",
+                        learner_level="advanced",
+                        account_status="active",
+                        public_passport_enabled=False,
+                    )
+                )
+                db.commit()
+        except IntegrityError:
+            db.rollback()
+
+    # Seed demo educator account in development/test ONLY (never in production).
     if settings.environment.lower() in {"development", "dev", "test", "testing"}:
         demo_email = "instructor@qlearn.ai"
         try:

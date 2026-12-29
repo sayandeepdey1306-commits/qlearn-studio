@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ArrowUpRight, Search } from "lucide-react";
+import { ArrowUpRightIcon as ArrowUpRight, SearchIcon as Search } from "@/components/Icons";
 
 interface StudyNote {
   num: number;
@@ -62,7 +62,7 @@ const STUDY_NOTES: StudyNote[] = [
   { num: 34, chapter: "Transforms & Search", title: "Grover Step-by-Step Worked Example", formula: "⌊(π/4)√N⌋ iterations", summary: "Tracking exact amplitudes for N=4 where 1 Grover step yields 100% probability.", level: "Intermediate", targetHref: "/algorithms/grover-search", targetLabel: "Run algorithm" },
   { num: 35, chapter: "Linear Algebra", title: "Properties of Unitary Matrices", formula: "U†U = UU† = I, ‖Uψ‖ = ‖ψ‖", summary: "Inner-product preservation, orthonormal columns, and reversibility of quantum gates.", level: "Intermediate", targetHref: "/learn/quantum-gates", targetLabel: "Open module" },
   { num: 36, chapter: "Linear Algebra", title: "Unitary Matrices Form a Multiplicative Group", formula: "U(n) closure, associativity, inverse", summary: "Why composing valid quantum gates always yields another valid reversible quantum gate.", level: "Intermediate", targetHref: "/learn/quantum-circuits", targetLabel: "Open module" },
-  { num: 37, chapter: "Linear Algebra", title: "Eigenvalues of a Unitary Lie on the Unit Circle", formula: "λ = e^(iθ), |λ| = 1", summary: "Proof that every unitary eigenvalue has unit modulus — linking directly to QPE.", level: "Advanced", targetHref: "/algorithms/qpe", targetLabel: "Open guide" },
+  { num: 37, chapter: "Linear Algebra", title: "Eigenvalues of a Unitary Lie on the Unit Circle", formula: "λ = e^(iθ), |λ| = 1", summary: "Proof that every unitary eigenvalue has unit modulus: linking directly to QPE.", level: "Advanced", targetHref: "/algorithms/qpe", targetLabel: "Open guide" },
   { num: 38, chapter: "Linear Algebra", title: "Diagonalization by Unitary Similarity", formula: "A = U D U† (Spectral Theorem)", summary: "Normal/Hermitian operators diagonalize in orthonormal eigenbases defining observables.", level: "Advanced", targetHref: "/algorithms/vqe", targetLabel: "Open VQE" },
   { num: 39, chapter: "Linear Algebra", title: "Worked Example: Unitary Diagonalization", formula: "H = U · diag(+1, −1) · U†", summary: "Finding eigenvalues, normalized eigenvectors, and basis-change circuits explicitly.", level: "Advanced", targetHref: "/learn/quantum-state-notation", targetLabel: "Open module" },
 ];
@@ -96,7 +96,7 @@ export default function MaterialsPage() {
             Course Study Notes ({STUDY_NOTES.length})
           </h1>
           <p className="max-w-2xl text-xs leading-relaxed text-ink-muted sm:text-sm">
-            Structured revision sheets covering foundations through Shor&apos;s, Grover&apos;s, QFT, and unitary linear algebra — rendered natively in HTML + monospace math (no blank PDF iframes on mobile or desktop).
+            Structured revision sheets covering foundations through Shor&apos;s, Grover&apos;s, QFT, and unitary linear algebra: rendered natively in HTML + monospace math (no blank PDF iframes on mobile or desktop).
           </p>
         </div>
         <div className="relative w-full sm:w-72">

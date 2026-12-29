@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Play } from "lucide-react";
+import { PlayIcon as Play } from "@/components/Icons";
 import {
   CartesianGrid,
   Line,
@@ -140,7 +140,7 @@ export default function ImpactLabPage() {
               <div className="sci-panel space-y-4 p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold text-ink">
-                    {activeScenario.title} — Partition Graph
+                    {activeScenario.title}: Partition Graph
                   </h2>
                   {activeAssignment && (
                     <span className="rounded border border-ok/30 bg-ok-soft px-2 py-0.5 font-mono text-[11px] font-medium text-ok">
@@ -333,7 +333,7 @@ export default function ImpactLabPage() {
                             }`}
                           >
                             |{st.bits}⟩ · {(st.probability * 100).toFixed(1)}%
-                            {st.is_optimal ? " ★" : ""}
+                            {st.is_optimal ? " Best" : ""}
                           </span>
                         ))}
                       </div>

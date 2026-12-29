@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Award, CheckCircle2, ExternalLink, Pencil, Trash2 } from "lucide-react";
+import { AwardIcon as Award, CheckCircleIcon as CheckCircle2, ExternalLinkIcon as ExternalLink, EditIcon as Pencil, TrashIcon as Trash2 } from "@/components/Icons";
 import { api, ApiError, getStoredUser, saveAuth } from "@/lib/api";
 import type { LessonSummary, SavedCircuit } from "@/lib/types";
 
@@ -163,7 +163,7 @@ export default function DashboardPage() {
           <div className="p-4">
             <dt className="text-xs text-ink-subtle">Average quiz score</dt>
             <dd className="mt-1 font-mono text-2xl font-semibold text-ink">
-              {progress.summary.average_quiz_score !== null ? `${progress.summary.average_quiz_score}%` : "—"}
+              {progress.summary.average_quiz_score !== null ? `${progress.summary.average_quiz_score}%` : " - "}
             </dd>
             <p className="mt-0.5 text-[11px] text-ink-muted">
               {progress.summary.quizzes_taken} attempt(s)
@@ -222,7 +222,7 @@ export default function DashboardPage() {
               Verified Skill Passport (HMAC-SHA256)
             </h2>
             <p className="text-xs text-ink-muted">
-              Privacy-first credential — private by default. Enable public sharing only if you want to share a link.
+              Privacy-first credential: private by default. Enable public sharing only if you want to share a link.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api, saveAuth } from "@/lib/api";
@@ -8,17 +9,24 @@ function AuthPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [mode, setMode] = useState<"login" | "register">("login");
+  const [providers, setProviders] = useState({ google: false, github: false, email_recovery: false });
 
   useEffect(() => {
     if (searchParams.get("mode") === "register") {
       setMode("register");
     }
+    const oauthErr = searchParams.get("oauth_error");
+    if (oauthErr) {
+      setError(`External sign-in could not be completed (${oauthErr.replace(/_/g, " ")}).`);
+    }
+    api.getOAuthProviders().then(setProviders).catch(() => undefined);
   }, [searchParams]);
 
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
   const [learnerLevel, setLearnerLevel] = useState("beginner");
+  const [website, setWebsite] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,7 +52,7 @@ function AuthPageContent() {
     <div className="mx-auto max-w-md py-10">
       <div className="sci-panel p-8">
         <div className="mb-6 space-y-1">
-          <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-accent">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-accent">
             QLearn AI Account
           </p>
           <h1 className="font-serif text-2xl font-semibold tracking-tight text-ink">
@@ -55,7 +63,58 @@ function AuthPageContent() {
           </p>
         </div>
 
-        <div className="mb-6 grid grid-cols-2 rounded-md border border-line bg-subtle p-0.5 text-xs font-medium">
+        {/* Real OAuth 2.0 PKCE buttons (never simulated) */}
+        <div className="mb-5 space-y-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {providers.google ? (
+              <a
+                href={`/api/v1/auth/oauth/google/start?mode=${mode}`}
+                className="sci-btn-secondary py-2 text-xs"
+              >
+                Continue with Google
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled
+                title="Requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the backend"
+                className="sci-btn-secondary py-2 text-xs"
+              >
+                Google (unconfigured)
+              </button>
+            )}
+            {providers.github ? (
+              <a
+                href={`/api/v1/auth/oauth/github/start?mode=${mode}`}
+                className="sci-btn-secondary py-2 text-xs"
+              >
+                Continue with GitHub
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled
+                title="Requires GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET on the backend"
+                className="sci-btn-secondary py-2 text-xs"
+              >
+                GitHub (unconfigured)
+              </button>
+            )}
+          </div>
+          {!providers.google && !providers.github && (
+            <p className="text-[11px] text-ink-subtle">
+              Google and GitHub sign-in activate automatically once OAuth credentials are added to server environment variables.
+            </p>
+          )}
+        </div>
+
+        <div className="mb-5 flex items-center gap-3 text-[11px] uppercase tracking-wider text-ink-subtle">
+          <span className="h-px flex-1 bg-line" />
+          <span>or with email</span>
+          <span className="h-px flex-1 bg-line" />
+        </div>
+
+        <div className="mb-5 grid grid-cols-2 rounded border border-line bg-subtle p-0.5 text-xs font-semibold">
           <button
             type="button"
             onClick={() => {
@@ -63,7 +122,7 @@ function AuthPageContent() {
               setError(null);
             }}
             className={`rounded py-1.5 transition ${
-              mode === "login" ? "bg-surface text-ink shadow-sm" : "text-ink-muted hover:text-ink"
+              mode === "login" ? "bg-surface text-accent shadow-sm" : "text-ink-muted hover:text-ink"
             }`}
           >
             Sign In
@@ -75,7 +134,7 @@ function AuthPageContent() {
               setError(null);
             }}
             className={`rounded py-1.5 transition ${
-              mode === "register" ? "bg-surface text-ink shadow-sm" : "text-ink-muted hover:text-ink"
+              mode === "register" ? "bg-surface text-accent shadow-sm" : "text-ink-muted hover:text-ink"
             }`}
           >
             Register
@@ -83,9 +142,13 @@ function AuthPageContent() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="hidden" aria-hidden="true">
+            <input type="text" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+          </div>
+
           {mode === "register" && (
             <div>
-              <label htmlFor="auth-full-name" className="mb-1 block text-xs font-medium text-ink">
+              <label htmlFor="auth-full-name" className="mb-1 block text-xs font-semibold text-ink">
                 Full Name
               </label>
               <input
@@ -96,13 +159,13 @@ function AuthPageContent() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 className="sci-input w-full px-3 py-2 text-sm"
-                placeholder="e.g. Aarav Sharma"
+                placeholder="Your full name"
               />
             </div>
           )}
 
           <div>
-            <label htmlFor="auth-email" className="mb-1 block text-xs font-medium text-ink">
+            <label htmlFor="auth-email" className="mb-1 block text-xs font-semibold text-ink">
               Email Address
             </label>
             <input
@@ -113,14 +176,21 @@ function AuthPageContent() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="sci-input w-full px-3 py-2 text-sm"
-              placeholder="student@college.edu"
+              placeholder="name@institution.edu"
             />
           </div>
 
           <div>
-            <label htmlFor="auth-password" className="mb-1 block text-xs font-medium text-ink">
-              Password
-            </label>
+            <div className="mb-1 flex items-center justify-between">
+              <label htmlFor="auth-password" className="block text-xs font-semibold text-ink">
+                Password
+              </label>
+              {mode === "login" && (
+                <Link href="/forgot-password" className="text-[11px] font-medium text-accent hover:underline">
+                  Forgot password?
+                </Link>
+              )}
+            </div>
             <input
               id="auth-password"
               type="password"
@@ -131,13 +201,13 @@ function AuthPageContent() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="sci-input w-full px-3 py-2 text-sm"
-              placeholder="8–72 characters"
+              placeholder="8 to 72 characters"
             />
           </div>
 
           {mode === "register" && (
             <div>
-              <label htmlFor="auth-level" className="mb-1 block text-xs font-medium text-ink">
+              <label htmlFor="auth-level" className="mb-1 block text-xs font-semibold text-ink">
                 Starting Level
               </label>
               <select
@@ -154,7 +224,7 @@ function AuthPageContent() {
           )}
 
           {error && (
-            <p className="rounded-md border border-err/30 bg-err-soft px-3 py-2 text-xs text-err" role="alert">
+            <p className="rounded border border-err/30 bg-err-soft px-3 py-2 text-xs text-err" role="alert">
               {error}
             </p>
           )}
@@ -163,6 +233,11 @@ function AuthPageContent() {
             {loading ? "Please wait..." : mode === "login" ? "Sign In" : "Create Account"}
           </button>
         </form>
+
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4 text-[11px] text-ink-subtle">
+          <Link href="/admin/login" className="hover:text-accent">Administrator sign in</Link>
+          <Link href="/support" className="hover:text-accent">Need help?</Link>
+        </div>
       </div>
     </div>
   );

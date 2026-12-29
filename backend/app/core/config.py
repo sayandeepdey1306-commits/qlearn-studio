@@ -24,24 +24,52 @@ class Settings(BaseSettings):
     model_config = ConfigDict(env_file=".env", extra="ignore")
 
     app_name: str = "QLearn AI API"
-    app_version: str = "1.1.0"
+    app_version: str = "2.0.0"
     environment: str = os.getenv("ENVIRONMENT", "development")
 
-    # Database: PostgreSQL / Supabase authoritative; SQLite fallback only for dev/test
+    # Database: Neon PostgreSQL authoritative; SQLite fallback only for dev/test
     database_url: str = (
         os.getenv("DATABASE_URL")
         or os.getenv("POSTGRES_URL")
         or os.getenv("POSTGRES_PRISMA_URL")
         or "sqlite:///./qlearn_dev.db"
     )
+    direct_database_url: str = (
+        os.getenv("DIRECT_DATABASE_URL")
+        or os.getenv("DATABASE_URL_UNPOOLED")
+        or ""
+    )
     auto_create_tables: bool = os.getenv("AUTO_CREATE_TABLES", "false").lower() == "true"
 
     # Auth / Security
     jwt_secret_key: str = os.getenv("JWT_SECRET_KEY", _DEFAULT_DEV_SECRET)
+    passport_signing_secret: str = os.getenv("PASSPORT_SIGNING_SECRET", "")
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = int(os.getenv("JWT_EXPIRE_MINUTES", "1440"))
     auth_cookie_name: str = "qlearn_session"
     cookie_secure: bool = os.getenv("COOKIE_SECURE", "false").lower() == "true"
+    admin_mfa_required: bool = os.getenv("ADMIN_MFA_REQUIRED", "false").lower() == "true"
+
+    # Optional env-only administrator bootstrap (never hardcoded credentials)
+    admin_bootstrap_email: str = os.getenv("ADMIN_BOOTSTRAP_EMAIL", "")
+    admin_bootstrap_password: str = os.getenv("ADMIN_BOOTSTRAP_PASSWORD", "")
+
+    # OAuth 2.0 (Google & GitHub) — disabled cleanly if env vars are absent
+    oauth_google_client_id: str = os.getenv("GOOGLE_CLIENT_ID", "")
+    oauth_google_client_secret: str = os.getenv("GOOGLE_CLIENT_SECRET", "")
+    oauth_github_client_id: str = os.getenv("GITHUB_CLIENT_ID", "")
+    oauth_github_client_secret: str = os.getenv("GITHUB_CLIENT_SECRET", "")
+    oauth_redirect_base_url: str = os.getenv("OAUTH_REDIRECT_BASE_URL", "")
+
+    # Email Delivery (Resend API or SMTP TLS) for Password Recovery OTPs
+    resend_api_key: str = os.getenv("RESEND_API_KEY", "")
+    resend_from_email: str = os.getenv("RESEND_FROM_EMAIL", "")
+    smtp_host: str = os.getenv("SMTP_HOST", "")
+    smtp_port: int = int(os.getenv("SMTP_PORT", "587"))
+    smtp_username: str = os.getenv("SMTP_USERNAME", "")
+    smtp_password: str = os.getenv("SMTP_PASSWORD", "")
+    smtp_from_email: str = os.getenv("SMTP_FROM_EMAIL", "")
+    smtp_use_tls: bool = os.getenv("SMTP_USE_TLS", "true").lower() == "true"
 
     # CORS
     cors_origins: str = os.getenv(
@@ -49,7 +77,7 @@ class Settings(BaseSettings):
     )
     trusted_proxy_headers: bool = os.getenv("TRUSTED_PROXY_HEADERS", "false").lower() == "true"
 
-    # Quantum Simulation Limits (NFR-02 & PDF p.5 resource guards)
+    # Quantum Simulation Limits
     max_qubits: int = int(os.getenv("MAX_QUBITS", "8"))
     max_operations: int = int(os.getenv("MAX_OPERATIONS", "128"))
     max_shots: int = int(os.getenv("MAX_SHOTS", "8192"))
@@ -63,6 +91,7 @@ class Settings(BaseSettings):
     # Rate Limiting (requests per minute per client IP)
     rate_limit_per_minute: int = int(os.getenv("RATE_LIMIT_PER_MINUTE", "120"))
     auth_rate_limit_per_minute: int = int(os.getenv("AUTH_RATE_LIMIT_PER_MINUTE", "30"))
+    sensitive_rate_limit_per_minute: int = int(os.getenv("SENSITIVE_RATE_LIMIT_PER_MINUTE", "10"))
     simulation_rate_limit_per_minute: int = int(os.getenv("SIMULATION_RATE_LIMIT_PER_MINUTE", "60"))
     mentor_rate_limit_per_minute: int = int(os.getenv("MENTOR_RATE_LIMIT_PER_MINUTE", "30"))
     rate_limit_max_clients: int = int(os.getenv("RATE_LIMIT_MAX_CLIENTS", "10000"))
@@ -74,8 +103,25 @@ class Settings(BaseSettings):
     llm_base_url: str = os.getenv("LLM_BASE_URL", "")
     llm_timeout_seconds: float = float(os.getenv("LLM_TIMEOUT_SECONDS", "20.0"))
 
-    # Demo educator seeding (development/test ONLY — never seeded in production!)
+    # Demo educator seeding (development/test ONLY — never seeded in production)
     demo_instructor_password: str = os.getenv("DEMO_INSTRUCTOR_PASSWORD", "InstructorDemo2026!")
+
+    def google_oauth_configured(self) -> bool:
+        return bool(self.oauth_google_client_id.strip() and self.oauth_google_client_secret.strip())
+
+    def github_oauth_configured(self) -> bool:
+        return bool(self.oauth_github_client_id.strip() and self.oauth_github_client_secret.strip())
+
+    def email_configured(self) -> bool:
+        resend_ok = bool(self.resend_api_key.strip() and self.resend_from_email.strip())
+        smtp_ok = bool(self.smtp_host.strip() and self.smtp_from_email.strip())
+        return resend_ok or smtp_ok
+
+    def get_oauth_base_url(self) -> str:
+        if self.oauth_redirect_base_url.strip():
+            return self.oauth_redirect_base_url.strip().rstrip("/")
+        origins = [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
+        return origins[0] if origins else "http://localhost:3000"
 
     @model_validator(mode="after")
     def validate_production_guards(self) -> "Settings":

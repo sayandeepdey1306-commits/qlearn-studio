@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, CheckCircle2, Cpu } from "lucide-react";
+import { ArrowLeftIcon as ArrowLeft, ArrowRightIcon as ArrowRight, CheckCircleIcon as CheckCircle2, CircuitIcon as Cpu } from "@/components/Icons";
 import { api, getStoredUser } from "@/lib/api";
 import type { LessonDetail, LessonSummary } from "@/lib/types";
 import MentorDrawer from "@/components/MentorDrawer";

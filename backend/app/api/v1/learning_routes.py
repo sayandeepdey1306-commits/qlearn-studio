@@ -58,16 +58,6 @@ RESEARCH_REFERENCES = [
     },
 ]
 
-TEAM_MEMBERS = [
-    {"name": "Harshit Agarwal", "role": "Team Lead"},
-    {"name": "Om Bhattarai", "role": "Member"},
-    {"name": "Soumyadeep De", "role": "Member"},
-    {"name": "Veeraj Agarwal", "role": "Member"},
-    {"name": "Nitin Layek", "role": "Member"},
-    {"name": "Hrittika Shit", "role": "Member"},
-    {"name": "Rupam Sadhukhan", "role": "Mentor"},
-]
-
 # Phase-sensitive target statevectors (canonical q0-left ordering) for entanglement challenges
 _CHALLENGE_STATEVECTOR_TARGETS = {
     "challenge-bell-state": ([1 / (2 ** 0.5), 0, 0, 1 / (2 ** 0.5)], 0.99),
@@ -80,12 +70,8 @@ _CHALLENGE_STATEVECTOR_TARGETS = {
 def get_references():
     return {
         "project": "QLearn AI",
-        "problem_statement_id": "SIH26140",
-        "theme": "Smart Education",
+        "theme": "Quantum Computing Education",
         "category": "Software",
-        "team_id": "154581",
-        "team_name": "The Backpropagators",
-        "team_members": TEAM_MEMBERS,
         "references": RESEARCH_REFERENCES,
     }
 

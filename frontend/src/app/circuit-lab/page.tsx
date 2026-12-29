@@ -2,24 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import {
-  Activity,
-  Bot,
-  ChevronDown,
-  ChevronUp,
-  Download,
-  Play,
-  Plus,
-  Redo2,
-  RotateCcw,
-  Save,
-  SkipBack,
-  SkipForward,
-  Trash2,
-  Undo2,
-  Upload,
-  WifiOff,
-} from "lucide-react";
+import { ActivityIcon as Activity, ChatIcon as Bot, ChevronDownIcon as ChevronDown, ChevronUpIcon as ChevronUp, UploadIcon as Download, PlayIcon as Play, PlusIcon as Plus, RedoIcon as Redo2, ResetIcon as RotateCcw, SaveIcon as Save, SkipBackIcon as SkipBack, SkipForwardIcon as SkipForward, TrashIcon as Trash2, UndoIcon as Undo2, UploadIcon as Upload, WifiOffIcon as WifiOff } from "@/components/Icons";
 import { api, ApiError, getStoredUser } from "@/lib/api";
 import { OFFLINE_MAX_QUBITS, runOfflineSimulation } from "@/lib/offlineSim";
 import type {
@@ -590,7 +573,7 @@ function CircuitLabContent() {
         runOfflineWithGuard(
           irToRun,
           noiseConfig,
-          "Offline mode: executed locally with the ≤4q Browser Engine (Aer-aligned Kraus noise — not Qiskit Aer).",
+          "Offline mode: executed locally with the ≤4q Browser Engine (Aer-aligned Kraus noise: not Qiskit Aer).",
           seq,
           startedVersion
         );
@@ -622,7 +605,7 @@ function CircuitLabContent() {
           runOfflineWithGuard(
             irToRun,
             noiseConfig,
-            "Backend unreachable — executed locally with the ≤4q Browser Engine (not Qiskit Aer).",
+            "Backend unreachable: executed locally with the ≤4q Browser Engine (not Qiskit Aer).",
             seq,
             startedVersion
           );
@@ -734,7 +717,7 @@ function CircuitLabContent() {
   const gateLabel = operations.length === 1 ? "1 gate" : `${operations.length} gates`;
   const showOfflineBanner =
     simResult && (simResult.metadata.sdk === "offline_ts" || offlineFallbackNotice)
-      ? offlineFallbackNotice || "Displayed result was computed by the Offline Browser Engine (≤4q TS — not Qiskit Aer)."
+      ? offlineFallbackNotice || "Displayed result was computed by the Offline Browser Engine (≤4q TS: not Qiskit Aer)."
       : null;
 
   return (
@@ -856,10 +839,6 @@ function CircuitLabContent() {
             <option value={1024}>1024 shots</option>
             <option value={4096}>4096 shots</option>
           </select>
-          <button type="button" onClick={handleExportIR} className="sci-btn-secondary h-7 px-2 text-xs">
-            <Download className="h-3 w-3" />
-            <span className="hidden sm:inline">Export</span>
-          </button>
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
@@ -893,7 +872,7 @@ function CircuitLabContent() {
               }}
               className="rounded border border-ok/30 bg-ok-soft px-2 py-1 font-mono text-[11px] font-medium text-ok"
             >
-              ✓ {simResult.metadata.runtime_ms} ms
+              {simResult.metadata.runtime_ms} ms
             </button>
           )}
         </div>
@@ -986,7 +965,7 @@ function CircuitLabContent() {
               >
                 {GATES.map((g) => (
                   <option key={g.name} value={g.name}>
-                    {g.label} — {g.desc}
+                    {g.label}: {g.desc}
                   </option>
                 ))}
               </select>
