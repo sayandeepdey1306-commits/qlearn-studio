@@ -164,8 +164,14 @@ def list_active_announcements(db: Session = Depends(get_db)):
     rows = (
         db.query(Announcement)
         .filter(
-            Announcement.status.in_(["published", "scheduled"]),
-            or_(Announcement.scheduled_for.is_(None), Announcement.scheduled_for <= now),
+            or_(
+                Announcement.status == "published",
+                and_(
+                    Announcement.status == "scheduled",
+                    Announcement.scheduled_for.is_not(None),
+                    Announcement.scheduled_for <= now,
+                ),
+            ),
             or_(Announcement.expires_at.is_(None), Announcement.expires_at > now),
         )
         .order_by(desc(Announcement.priority), desc(Announcement.published_at), desc(Announcement.created_at))
@@ -184,7 +190,6 @@ def list_active_announcements(db: Session = Depends(get_db)):
                 "expires_at": a.expires_at.isoformat() if a.expires_at else None,
             }
             for a in rows
-            if a.status == "published" or (a.scheduled_for is not None and a.scheduled_for <= now)
         ]
     }
 
@@ -201,11 +206,12 @@ def track_analytics_event(
     path = payload.path.strip()[:255]
     if not path.startswith("/"):
         path = "/"
-    # Keep properties minimal & non-PII
+    # Strict allowlist of non-PII analytics property keys
+    _ALLOWED_PROP_KEYS = {"lang", "mode", "slug", "category", "step", "source", "view", "qubits", "difficulty"}
     safe_props: dict = {}
     for k, v in list(payload.properties.items())[:8]:
-        lk = str(k)[:32]
-        if lk.lower() in {"email", "name", "password", "token", "ip"}:
+        lk = str(k).strip().lower()[:32]
+        if lk not in _ALLOWED_PROP_KEYS:
             continue
         if isinstance(v, (str, int, float, bool)) or v is None:
             safe_props[lk] = v[:80] if isinstance(v, str) else v

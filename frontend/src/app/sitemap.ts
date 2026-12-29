@@ -2,10 +2,23 @@ import type { MetadataRoute } from "next";
 
 const BASE = "https://qlearn-ai-web.vercel.app";
 
+const LAST_MODIFIED = new Date("2026-12-29T00:00:00.000Z");
+
 export default function sitemap(): MetadataRoute.Sitemap {
   const routes = [
     "",
     "/learn",
+    "/learn/classical-bits-vs-qubits",
+    "/learn/quantum-state-notation",
+    "/learn/superposition",
+    "/learn/measurement",
+    "/learn/probability-amplitudes",
+    "/learn/quantum-gates",
+    "/learn/quantum-circuits",
+    "/learn/quantum-entanglement",
+    "/learn/quantum-interference",
+    "/learn/multi-qubit-systems",
+    "/learn/quantum-algorithms",
     "/materials",
     "/animations",
     "/circuit-lab",
@@ -26,10 +39,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/privacy",
     "/terms",
   ];
-  const now = new Date();
   return routes.map((route) => ({
     url: `${BASE}${route}`,
-    lastModified: now,
+    lastModified: LAST_MODIFIED,
     changeFrequency: route === "" ? "weekly" : "monthly",
     priority: route === "" ? 1 : route === "/circuit-lab" || route === "/learn" ? 0.9 : 0.7,
   }));

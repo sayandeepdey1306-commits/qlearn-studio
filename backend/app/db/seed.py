@@ -618,6 +618,7 @@ def seed_database(db: Session) -> None:
                         password_hash=hash_password(settings.demo_instructor_password),
                         role="instructor",
                         learner_level="advanced",
+                        faculty_verified=True,
                         public_passport_enabled=False,
                     )
                 )

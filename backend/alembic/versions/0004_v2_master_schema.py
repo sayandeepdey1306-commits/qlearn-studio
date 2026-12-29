@@ -30,10 +30,12 @@ def upgrade() -> None:
         batch_op.add_column(
             sa.Column("token_version", sa.Integer(), nullable=False, server_default="0")
         )
-        batch_op.add_column(sa.Column("totp_secret", sa.String(length=128), nullable=True))
+        batch_op.add_column(sa.Column("totp_secret", sa.String(length=255), nullable=True))
+        batch_op.add_column(sa.Column("totp_pending_secret", sa.String(length=255), nullable=True))
         batch_op.add_column(
             sa.Column("totp_enabled", sa.Boolean(), nullable=False, server_default=sa.false())
         )
+        batch_op.add_column(sa.Column("totp_last_used_step", sa.Integer(), nullable=True))
         batch_op.create_index("ix_users_last_active_at", ["last_active_at"])
 
     op.create_table(
@@ -176,7 +178,9 @@ def downgrade() -> None:
     op.drop_table("oauth_accounts")
     with op.batch_alter_table("users") as batch_op:
         batch_op.drop_index("ix_users_last_active_at")
+        batch_op.drop_column("totp_last_used_step")
         batch_op.drop_column("totp_enabled")
+        batch_op.drop_column("totp_pending_secret")
         batch_op.drop_column("totp_secret")
         batch_op.drop_column("token_version")
         batch_op.drop_column("faculty_flagged")

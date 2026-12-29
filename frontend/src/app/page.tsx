@@ -1,8 +1,16 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRightIcon, ArrowUpRightIcon } from "@/components/Icons";
 import CryoBlochCoreCard from "@/components/CryoBlochCoreCard";
 import LiveStateFlowCard from "@/components/LiveStateFlowCard";
 import StudioLauncher from "@/components/StudioLauncher";
+
+export const metadata: Metadata = {
+  title: "QLearn AI: Quantum Computing Workbench",
+  description:
+    "Interactive quantum computing modules, Qiskit Aer circuit simulation, AST-validated Code Lab, verified algorithms, and grounded quantum tutoring.",
+  alternates: { canonical: "/" },
+};
 
 const ALGORITHMS = [
   { slug: "deutsch-jozsa", id: "ALG-01", title: "Deutsch-Jozsa", note: "1 oracle query vs. 2^(n-1) + 1 classical", qubits: "2q", category: "Oracle" },

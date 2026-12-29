@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ActivityIcon as Activity, ChatIcon as Bot, ChevronDownIcon as ChevronDown, ChevronUpIcon as ChevronUp, UploadIcon as Download, PlayIcon as Play, PlusIcon as Plus, RedoIcon as Redo2, ResetIcon as RotateCcw, SaveIcon as Save, SkipBackIcon as SkipBack, SkipForwardIcon as SkipForward, TrashIcon as Trash2, UndoIcon as Undo2, UploadIcon as Upload, WifiOffIcon as WifiOff } from "@/components/Icons";
+import { ActivityIcon as Activity, ChatIcon as Bot, ChevronDownIcon as ChevronDown, ChevronUpIcon as ChevronUp, PlayIcon as Play, PlusIcon as Plus, RedoIcon as Redo2, ResetIcon as RotateCcw, SaveIcon as Save, SkipBackIcon as SkipBack, SkipForwardIcon as SkipForward, TrashIcon as Trash2, UndoIcon as Undo2, UploadIcon as Upload, WifiOffIcon as WifiOff } from "@/components/Icons";
 import { api, ApiError, getStoredUser } from "@/lib/api";
 import { OFFLINE_MAX_QUBITS, runOfflineSimulation } from "@/lib/offlineSim";
 import type {
@@ -673,16 +673,6 @@ function CircuitLabContent() {
     } finally {
       setSaving(false);
     }
-  };
-
-  const handleExportIR = () => {
-    const blob = new Blob([JSON.stringify(currentIR, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `qlearn-circuit-${qubits}q.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleImportIR = (e: React.ChangeEvent<HTMLInputElement>) => {

@@ -107,6 +107,9 @@ def _sign_passport_core(core: Dict[str, Any]) -> str:
 
 
 def _authorize_passport_read(user: User, requester: Optional[User]) -> None:
+    if getattr(user, "account_status", "active") != "active":
+        if requester is None or requester.role != "admin":
+            raise HTTPException(status_code=404, detail="Learner passport not found or private.")
     if user.public_passport_enabled:
         return
     if requester is not None and (requester.id == user.id or requester.role == "admin"):
@@ -118,10 +121,17 @@ def _authorize_passport_read(user: User, requester: Optional[User]) -> None:
 
 
 def _require_instructor(current_user: User = Depends(get_current_user)) -> User:
-    if current_user.role not in {"instructor", "admin"}:
+    if current_user.role == "admin":
+        return current_user
+    if current_user.role != "instructor":
         raise HTTPException(
             status_code=403,
             detail="Faculty Console access requires an instructor or admin account.",
+        )
+    if not bool(getattr(current_user, "faculty_verified", False)) or bool(getattr(current_user, "faculty_flagged", False)):
+        raise HTTPException(
+            status_code=403,
+            detail="Faculty account is pending administrator verification or has been flagged for review.",
         )
     return current_user
 

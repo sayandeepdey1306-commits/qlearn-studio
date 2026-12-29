@@ -1,5 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { WifiOffIcon as WifiOff } from "@/components/Icons";
+
+export const metadata: Metadata = {
+  title: "Offline Mode",
+  description: "Offline cached learning pages and local browser simulation notice for QLearn AI.",
+  robots: { index: false, follow: false },
+};
 
 export default function OfflinePage() {
   return (

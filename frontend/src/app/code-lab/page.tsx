@@ -234,7 +234,7 @@ export default function CodeLabPage() {
                     key={i}
                     className={
                       errorLine === i + 1
-                        ? "rounded bg-err/30 px-1 font-semibold text-red-200"
+                        ? "rounded bg-err/30 px-1 font-semibold text-highlight"
                         : ""
                     }
                   >
@@ -248,7 +248,7 @@ export default function CodeLabPage() {
                 rows={Math.max(14, lines.length + 4)}
                 spellCheck={false}
                 aria-label="Safe Qiskit DSL code editor"
-                className="w-full flex-1 resize-none bg-transparent p-4 font-mono text-[13px] leading-6 text-code-fg focus:outline-none"
+                className="w-full flex-1 resize-none bg-transparent p-4 font-mono text-[13px] leading-6 text-code-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-highlight"
               />
             </div>
           </div>

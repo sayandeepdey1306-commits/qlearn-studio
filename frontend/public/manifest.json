@@ -1,7 +1,7 @@
 {
   "name": "QLearn AI: Quantum Computing Workbench",
   "short_name": "QLearn AI",
-  "description": "Interactive quantum computing learning modules, Qiskit Aer simulation, AST-validated Code Lab, and grounded QT tutoring.",
+  "description": "Interactive quantum computing learning modules, Qiskit Aer simulation, AST-validated Code Lab, and grounded quantum tutoring.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#faf8f4",

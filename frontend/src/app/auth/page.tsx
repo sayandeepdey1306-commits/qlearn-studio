@@ -37,7 +37,7 @@ function AuthPageContent() {
     try {
       const res =
         mode === "register"
-          ? await api.register({ email, full_name: fullName, password, learner_level: learnerLevel })
+          ? await api.register({ email, full_name: fullName, password, learner_level: learnerLevel, website })
           : await api.login({ email, password });
       saveAuth(res.access_token, res.user);
       router.push("/dashboard");
@@ -142,9 +142,12 @@ function AuthPageContent() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="hidden" aria-hidden="true">
-            <input type="text" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
-          </div>
+          {mode === "register" && (
+            <div className="hidden" aria-hidden="true">
+              <label htmlFor="auth-website">Website</label>
+              <input id="auth-website" type="text" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+            </div>
+          )}
 
           {mode === "register" && (
             <div>

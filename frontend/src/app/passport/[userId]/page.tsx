@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { AwardIcon as Award, CheckCircleIcon as CheckCircle2, CopyIcon as Copy, NotesIcon as Printer, ShieldAlertIcon as ShieldAlert, ShieldIcon as ShieldCheck } from "@/components/Icons";
+import { AwardIcon as Award, CheckCircleIcon as CheckCircle2, CopyIcon as Copy, ShieldAlertIcon as ShieldAlert, ShieldIcon as ShieldCheck } from "@/components/Icons";
 import { api, ApiError } from "@/lib/api";
 import type { PassportData } from "@/lib/types";
 
@@ -26,9 +26,9 @@ export default function SkillPassportPage() {
       .getPassport(userId)
       .then(setData)
       .catch((err) => {
-        if (err instanceof ApiError && err.status === 403) {
+        if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
           setError(
-            "This learner's Quantum Skill Passport is currently set to private. The owner can enable public sharing from their Dashboard."
+            "This learner's Quantum Skill Passport was not found or is currently set to private. The owner can enable public sharing from their Dashboard."
           );
         } else {
           setError(err instanceof Error ? err.message : "Could not load Skill Passport.");
@@ -203,7 +203,7 @@ export default function SkillPassportPage() {
                     : "border-err/30 bg-err-soft text-err"
                 }`}
               >
-                {verifyResult.valid ? "OK VERIFIED MATCH" : "No MISMATCH"}
+                {verifyResult.valid ? "Verified match" : "Digest mismatch"}
               </span>
             )}
           </div>

@@ -47,10 +47,63 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 def dummy_verify_password(plain_password: str) -> None:
     """Constant-effort dummy bcrypt verification to mitigate login email timing enumeration."""
     try:
-        pw_bytes = (plain_password or "x").encode("utf-8")[:MAX_PASSWORD_UTF8_BYTES]
+        pw_bytes = (plain_password or "x").encode("utf-8")
+        if len(pw_bytes) > MAX_PASSWORD_UTF8_BYTES:
+            pw_bytes = pw_bytes[:MAX_PASSWORD_UTF8_BYTES]
         bcrypt.checkpw(pw_bytes, _DUMMY_BCRYPT_HASH.encode("utf-8"))
     except Exception:
         pass
+
+
+def _totp_enc_key() -> bytes:
+    settings = get_settings()
+    raw = (settings.totp_encryption_key.strip() or settings.jwt_secret_key or "").encode("utf-8")
+    return hashlib.sha256(b"qlearn-totp-enc-v1:" + raw).digest()
+
+
+def _keystream(key: bytes, nonce: bytes, length: int) -> bytes:
+    out = bytearray()
+    counter = 0
+    while len(out) < length:
+        out.extend(hmac.new(key, nonce + struct.pack(">I", counter), hashlib.sha256).digest())
+        counter += 1
+    return bytes(out[:length])
+
+
+def encrypt_totp_secret(secret_b32: str) -> str:
+    """Encrypt TOTP secret at rest using pure-stdlib SHA-256 CTR + HMAC-SHA256 (Encrypt-then-MAC)."""
+    key = _totp_enc_key()
+    enc_key = hashlib.sha256(b"enc:" + key).digest()
+    mac_key = hashlib.sha256(b"mac:" + key).digest()
+    nonce = secrets.token_bytes(16)
+    plain = secret_b32.strip().upper().encode("ascii")
+    stream = _keystream(enc_key, nonce, len(plain))
+    ct = bytes(a ^ b for a, b in zip(plain, stream))
+    tag = hmac.new(mac_key, nonce + ct, hashlib.sha256).digest()[:16]
+    blob = base64.urlsafe_b64encode(nonce + tag + ct).decode("ascii").rstrip("=")
+    return f"enc:v1:{blob}"
+
+
+def decrypt_totp_secret(stored: str) -> str:
+    """Decrypt an encrypted TOTP secret (backward-compatible with legacy plaintext base32)."""
+    if not stored:
+        return ""
+    if not stored.startswith("enc:v1:"):
+        return stored
+    blob_b64 = stored[len("enc:v1:") :]
+    blob_b64 += "=" * ((4 - len(blob_b64) % 4) % 4)
+    blob = base64.urlsafe_b64decode(blob_b64.encode("ascii"))
+    if len(blob) < 33:
+        raise ValueError("Corrupted encrypted TOTP secret.")
+    nonce, tag, ct = blob[:16], blob[16:32], blob[32:]
+    key = _totp_enc_key()
+    enc_key = hashlib.sha256(b"enc:" + key).digest()
+    mac_key = hashlib.sha256(b"mac:" + key).digest()
+    expected_tag = hmac.new(mac_key, nonce + ct, hashlib.sha256).digest()[:16]
+    if not hmac.compare_digest(tag, expected_tag):
+        raise ValueError("TOTP secret integrity verification failed.")
+    stream = _keystream(enc_key, nonce, len(ct))
+    return bytes(a ^ b for a, b in zip(ct, stream)).decode("ascii")
 
 
 def hash_secret_code(code: str, purpose: str = "password-reset") -> str:
@@ -82,15 +135,31 @@ def _totp_at(secret_b32: str, counter: int) -> str:
     return f"{code_int:06d}"
 
 
-def verify_totp_code(secret_b32: str, code: str, window: int = 1) -> bool:
+def verify_totp_step(
+    secret_b32: str,
+    code: str,
+    window: int = 1,
+    last_used_step: Optional[int] = None,
+) -> Optional[int]:
+    """Verify RFC 6238 TOTP and return the matched 30s counter step (enforces replay protection)."""
     if not secret_b32 or not code or not code.strip().isdigit() or len(code.strip()) != 6:
-        return False
+        return None
     now_step = int(time.time()) // 30
     cleaned = code.strip()
+    matched: Optional[int] = None
     for offset in range(-window, window + 1):
-        if hmac.compare_digest(_totp_at(secret_b32, now_step + offset), cleaned):
-            return True
-    return False
+        step = now_step + offset
+        if hmac.compare_digest(_totp_at(secret_b32, step), cleaned):
+            matched = step
+    if matched is None:
+        return None
+    if last_used_step is not None and matched <= last_used_step:
+        return None
+    return matched
+
+
+def verify_totp_code(secret_b32: str, code: str, window: int = 1) -> bool:
+    return verify_totp_step(secret_b32, code, window=window) is not None
 
 
 def totp_provisioning_uri(secret_b32: str, email: str, issuer: str = "QLearn AI") -> str:

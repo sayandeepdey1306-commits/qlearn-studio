@@ -3,6 +3,7 @@
 from collections import OrderedDict
 from contextlib import asynccontextmanager
 import logging
+import os
 import re
 import threading
 import time
@@ -15,7 +16,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 import qiskit
 import qiskit_aer
-from sqlalchemy import text
+from sqlalchemy import inspect as sa_inspect, text
 
 from app.api.v1 import admin_routes, auth, community_routes, hult_routes, learning_routes, quantum_routes
 from app.core.config import get_settings
@@ -58,6 +59,8 @@ def _select_rate_bucket(path: str, settings) -> tuple[str, int]:
         "/api/v1/auth/forgot-password",
         "/api/v1/auth/reset-password",
         "/api/v1/auth/admin/login",
+        "/api/v1/auth/admin/mfa/setup",
+        "/api/v1/auth/admin/mfa/enable",
         "/api/v1/support",
         "/api/v1/requests",
     }:
@@ -123,7 +126,24 @@ def reset_rate_limiter() -> None:
 async def lifespan(_app: FastAPI):
     settings = get_settings()
     if settings.auto_create_tables:
-        Base.metadata.create_all(bind=engine)
+        # P1-D1 safety guard: never run create_all() against an older Alembic-managed DB (would create
+        # v2 child tables while leaving `users` missing v2 columns, breaking startup & Alembic 0004).
+        skip_create = False
+        try:
+            insp = sa_inspect(engine)
+            if "alembic_version" in insp.get_table_names():
+                with engine.connect() as conn:
+                    ver = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar()
+                if ver and ver != "0004_v2_master_schema":
+                    logger.error(
+                        "Skipping AUTO_CREATE_TABLES because alembic_version=%s is behind 0004_v2_master_schema. Run `alembic upgrade head` first.",
+                        ver,
+                    )
+                    skip_create = True
+        except Exception as exc:
+            logger.warning("Could not inspect alembic_version: %s", type(exc).__name__)
+        if not skip_create:
+            Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
         seed_database(db)
@@ -220,7 +240,10 @@ def create_app() -> FastAPI:
         if request.url.path != "/health" and request.method != "OPTIONS":
             client_ip = request.client.host if request.client else "unknown"
             if settings.trusted_proxy_headers:
-                real_ip = request.headers.get("X-Real-IP") or request.headers.get("x-vercel-forwarded-for")
+                if os.getenv("VERCEL"):
+                    real_ip = request.headers.get("x-vercel-forwarded-for") or request.headers.get("X-Real-IP")
+                else:
+                    real_ip = request.headers.get("X-Real-IP")
                 if real_ip:
                     client_ip = real_ip.split(",")[0].strip()[:64] or client_ip
                 else:
@@ -261,6 +284,9 @@ def create_app() -> FastAPI:
                 "/api/v1/progress",
                 "/api/v1/instructor/",
                 "/api/v1/admin/",
+                "/api/v1/circuits",
+                "/api/v1/simulations",
+                "/api/v1/mentor/",
             )
         ):
             response.headers["Cache-Control"] = "no-store"

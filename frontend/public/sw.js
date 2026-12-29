@@ -1,7 +1,7 @@
-/* QLearn AI Service Worker — caches ONLY public static assets & offline educational shell.
+/* QLearn AI Service Worker - caches ONLY public static assets & offline educational shell.
  * Security rule: NEVER cache /api/* responses, user profiles, saved circuits, or auth endpoints.
  */
-const CACHE_NAME = "qlearn-static-v3";
+const CACHE_NAME = "qlearn-static-v4";
 const STATIC_ASSETS = [
   "/",
   "/offline",

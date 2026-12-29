@@ -67,24 +67,24 @@ export const REFERENCE_ALGORITHMS: ReferenceAlgorithm[] = [
     classical_vs_quantum: "Classical FFT uses O(n·2ⁿ) operations; QFT uses O(n²) quantum gates: though extracting all 2ⁿ amplitudes directly is not possible in one shot.",
     limitations: "You cannot read out the full Fourier vector directly; QFT shines only as a subroutine inside algorithms like QPE and Shor's.",
     steps_walkthrough: [
-      "Prepare an input computational basis state (e.g. |01⟩ or |11⟩).",
-      "Apply Hadamard H on q0 to create equal superposition with phase ±1.",
-      "Apply controlled-phase rotation CP(π/2) between q1 and q0 (decomposed here via RZ + CX).",
-      "Apply Hadamard H on q1.",
-      "Swap q0 and q1 to match standard output bit ordering.",
+      "Prepare |01⟩ input (Qiskit little-endian: apply X on q0).",
+      "Apply Hadamard H on q1 (MSB) to begin the standard QFT.",
+      "Apply controlled-phase rotation CP(π/2) between q0 and q1 (decomposed here via RZ + CX).",
+      "Apply Hadamard H on q0.",
+      "Swap q0 and q1 to match Qiskit QFTGate(2) output bit ordering.",
     ],
     code_snippet: `from qiskit import QuantumCircuit
 import math
 
 qc = QuantumCircuit(2, 2)
-qc.x(0)              # Prepare |01⟩ input
-qc.h(0)
+qc.x(0)              # Prepare |01⟩ (q1q0)
+qc.h(1)
 qc.rz(math.pi/4, 0)
 qc.rz(math.pi/4, 1)  # Controlled-phase CP(π/2) decomposition
 qc.cx(0, 1)
 qc.rz(-math.pi/4, 1)
 qc.cx(0, 1)
-qc.h(1)
+qc.h(0)
 qc.swap(0, 1)
 qc.measure([0, 1], [0, 1])`,
     starter_circuit: {
@@ -93,13 +93,13 @@ qc.measure([0, 1], [0, 1])`,
       classical_bits: 2,
       operations: [
         { gate: "x", controls: [], targets: [0], parameters: [] },
-        { gate: "h", controls: [], targets: [0], parameters: [] },
+        { gate: "h", controls: [], targets: [1], parameters: [] },
         { gate: "rz", controls: [], targets: [0], parameters: [0.785398] },
         { gate: "rz", controls: [], targets: [1], parameters: [0.785398] },
         { gate: "cx", controls: [0], targets: [1], parameters: [] },
         { gate: "rz", controls: [], targets: [1], parameters: [-0.785398] },
         { gate: "cx", controls: [0], targets: [1], parameters: [] },
-        { gate: "h", controls: [], targets: [1], parameters: [] },
+        { gate: "h", controls: [], targets: [0], parameters: [] },
         { gate: "swap", controls: [], targets: [0, 1], parameters: [] },
       ],
       measurements: [
@@ -120,7 +120,7 @@ qc.measure([0, 1], [0, 1])`,
     tldr: "Dual protocol to teleportation: pre-shared entanglement doubles the classical capacity of a single sent qubit.",
     intuition: "Alice applies one of {I, X, Z, XZ} locally to her half of a Bell pair to rotate the global two-qubit state into one of the four orthogonal Bell states.",
     technical: "Bob decodes the received pair by reversing Bell creation: CNOT(0,1) followed by H(0) and computational-basis measurement.",
-    mathematics: "|Φ⁺⟩ → (I⊗I)|Φ⁺⟩=|Φ⁺⟩ (00), (X⊗I)|Φ⁺⟩=|Ψ⁺⟩ (10), (Z⊗I)|Φ⁺⟩=|Φ⁻⟩ (01), (ZX⊗I)|Φ⁺⟩=|Ψ⁻⟩ (11).",
+    mathematics: "|Φ⁺⟩ → (I⊗I)|Φ⁺⟩=|Φ⁺⟩ (00), (X⊗I)|Φ⁺⟩=|Ψ⁺⟩ (q0_left: 01 / q1q0: 10), (Z⊗I)|Φ⁺⟩=|Φ⁻⟩ (q0_left: 10 / q1q0: 01), (ZX⊗I)|Φ⁺⟩=|Ψ⁻⟩ (11).",
     problem_statement: "Send a 2-bit message (here `11` via Z·X encoding) across a quantum channel carrying only 1 qubit.",
     classical_vs_quantum: "Without entanglement, sending 1 qubit can transmit at most 1 classical bit (Holevo bound). Pre-shared entanglement enables 2 bits per qubit sent.",
     limitations: "Requires distributing an entangled Bell pair ahead of time over a low-noise channel.",
@@ -281,7 +281,7 @@ qc.measure(0, 0)`,
     intuition: "When H = H₁ + H₂ contains non-commuting terms, break total time t into tiny slices Δt so each short step approximates accurately.",
     technical: "First-order Lie–Trotter formula: e^(−i(A+B)t) ≈ (e^(−iAt/r) · e^(−iBt/r))ʳ with error O(t²/r).",
     mathematics: "|ψ(t)⟩ = e^(−iHt)|ψ(0)⟩; for Ising ZZ term, implement via CNOT–RZ(2Jt)–CNOT.",
-    problem_statement: "Approximate 1-step time evolution under a 2-qubit transverse-field Ising model H = −ZZ − X₀ − X₁.",
+    problem_statement: "Approximate 1-step time evolution under a 2-qubit transverse-field Ising model H = −ZZ − 0.5*(X₀ + X₁).",
     classical_vs_quantum: "Classical exact statevector memory grows as 2ⁿ; gate count for local Hamiltonians grows polynomially in system size n and time t.",
     limitations: "Long evolution times accumulate Trotter error and gate noise on near-term hardware.",
     steps_walkthrough: [

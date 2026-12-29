@@ -158,7 +158,12 @@ async function apiFetch<T>(path: string, options: RequestInit = {}, timeoutMs = 
     } catch {
       // ignore json parse error
     }
-    if (res.status === 401 && !path.startsWith("/api/v1/auth/login") && !path.startsWith("/api/v1/auth/register")) {
+    if (
+      res.status === 401 &&
+      !path.startsWith("/api/v1/auth/login") &&
+      !path.startsWith("/api/v1/auth/register") &&
+      !path.startsWith("/api/v1/auth/admin/login")
+    ) {
       clearAuth();
     }
     throw new ApiError(msg, res.status, { errorCode, qtExplanation, line });
@@ -191,7 +196,7 @@ export const api = {
 
   getReferences: () => apiFetch<ReferencesPayload>("/api/v1/meta/references"),
 
-  register: (body: { email: string; full_name: string; password: string; learner_level: string }) =>
+  register: (body: { email: string; full_name: string; password: string; learner_level: string; website?: string }) =>
     apiFetch<{ access_token: string; user: UserProfile }>("/api/v1/auth/register", {
       method: "POST",
       body: JSON.stringify(body),
@@ -425,17 +430,15 @@ export const api = {
     }),
   getImpactMetrics: () => apiFetch<ImpactMetrics>("/api/v1/impact/metrics"),
   getPassport: (userId: string) => apiFetch<PassportData>(`/api/v1/passport/${userId}`),
-  verifyPassport: (userId: string, digest?: string) =>
+  verifyPassport: (userId: string, digest: string) =>
     apiFetch<{
       user_id: string;
       valid: boolean;
-      digest: string;
       provided_digest_checked: boolean;
       algorithm: string;
       verified_at: string;
-    }>(`/api/v1/passport/${userId}/verify${digest ? `?digest=${encodeURIComponent(digest)}` : ""}`),
+    }>(`/api/v1/passport/${userId}/verify?digest=${encodeURIComponent(digest)}`),
   getInstructorAnalytics: () => apiFetch<InstructorAnalytics>("/api/v1/instructor/analytics"),
-  getInstructorExportCsvUrl: () => `${API_BASE}/api/v1/instructor/export.csv`,
 
   // V2 Auth, Recovery, OAuth, Heartbeat, Support, Requests, Announcements, Analytics & Admin
   sendHeartbeat: () => apiFetch<{ status: string; last_active_at: string }>("/api/v1/auth/heartbeat", { method: "POST" }),
@@ -450,7 +453,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  adminMfaSetup: () => apiFetch<{ secret: string; otpauth_uri: string }>("/api/v1/auth/admin/mfa/setup", { method: "POST" }),
+  adminMfaSetup: (body: { current_password: string; current_totp_code?: string }) =>
+    apiFetch<{ secret: string; otpauth_uri: string }>("/api/v1/auth/admin/mfa/setup", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   adminMfaEnable: (totp_code: string) =>
     apiFetch<{ totp_enabled: boolean }>("/api/v1/auth/admin/mfa/enable", {
       method: "POST",
@@ -586,7 +593,10 @@ export const api = {
       };
       history: { id: string; actor_user_id: string | null; from_status: string | null; to_status: string; note: string; created_at: string | null }[];
     }>(`/api/v1/admin/requests/${id}`),
-  adminUpdateRequest: (id: string, body: { status?: string; priority?: string; internal_notes?: string; history_note?: string }) =>
+  adminUpdateRequest: (
+    id: string,
+    body: { status?: string; priority?: string; assigned_admin_id?: string; internal_notes?: string; history_note?: string }
+  ) =>
     apiFetch<{ status: string; new_status: string }>(`/api/v1/admin/requests/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   adminSupport: (status?: string) =>
     apiFetch<{
@@ -630,7 +640,18 @@ export const api = {
     scheduled_for?: string;
     expires_at?: string;
   }) => apiFetch<{ id: string; status: string }>("/api/v1/admin/announcements", { method: "POST", body: JSON.stringify(body) }),
-  adminUpdateAnnouncement: (id: string, body: { status?: string; title?: string; content?: string; category?: string; priority?: number }) =>
+  adminUpdateAnnouncement: (
+    id: string,
+    body: {
+      status?: string;
+      title?: string;
+      content?: string;
+      category?: string;
+      priority?: number;
+      scheduled_for?: string;
+      expires_at?: string;
+    }
+  ) =>
     apiFetch<{ id: string; status: string }>(`/api/v1/admin/announcements/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   adminDeleteAnnouncement: (id: string) =>
     apiFetch<{ deleted: boolean }>(`/api/v1/admin/announcements/${id}`, { method: "DELETE" }),

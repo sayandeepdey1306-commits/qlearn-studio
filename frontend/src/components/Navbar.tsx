@@ -274,6 +274,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   )}
                   <Link
                     href="/admin"
+                    title="Admin Console"
+                    aria-current={isActive("/admin") ? "page" : undefined}
                     onClick={() => isMobile && setMobileOpen(false)}
                     className={`flex items-center rounded py-1.5 text-[13px] font-medium transition ${
                       compact ? "justify-center px-0" : "gap-2.5 px-2"
@@ -304,16 +306,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <div className={`flex items-center gap-1.5 ${compact ? "flex-col" : ""}`}>
               <Link
                 href="/dashboard"
+                aria-current={isActive("/dashboard") ? "page" : undefined}
                 onClick={() => isMobile && setMobileOpen(false)}
-                title={user.full_name}
+                title={user.full_name || user.email}
                 className={`flex min-w-0 flex-1 items-center gap-2 rounded border border-line bg-surface px-2 py-1.5 text-xs font-medium text-ink hover:bg-subtle ${
                   compact ? "w-full justify-center px-0" : ""
                 }`}
               >
                 <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft font-mono text-[10px] font-semibold text-accent">
-                  {user.full_name.slice(0, 1).toUpperCase()}
+                  {(user.full_name || user.email || "U").slice(0, 1).toUpperCase()}
                 </span>
-                {!compact && <span className="truncate">{user.full_name}</span>}
+                {!compact && <span className="truncate">{user.full_name || user.email}</span>}
               </Link>
               <button
                 type="button"
@@ -329,6 +332,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <div className={`flex gap-1.5 ${compact ? "flex-col" : ""}`}>
               <Link
                 href="/auth"
+                aria-label="Sign in"
+                title="Sign in"
                 onClick={() => isMobile && setMobileOpen(false)}
                 className="sci-btn-secondary flex-1 py-1.5 text-xs"
               >
@@ -353,6 +358,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen bg-canvas text-ink">
       <aside
+        aria-label="Primary navigation"
         className={`hidden shrink-0 border-r border-line bg-rail lg:sticky lg:top-0 lg:block lg:h-screen lg:overflow-y-auto ${
           collapsed ? "w-[56px]" : "w-[232px]"
         }`}

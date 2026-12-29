@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { LockIcon } from "@/components/Icons";
-import { ApiError, api } from "@/lib/api";
+import { ApiError, api, clearAuth } from "@/lib/api";
 
 type Tab = "overview" | "users" | "faculty" | "requests" | "support" | "announcements" | "audit" | "security";
 
@@ -19,30 +20,78 @@ function presenceLabel(p: "online" | "recently_active" | "offline") {
   return "Offline";
 }
 
+function toDatetimeLocal(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export default function AdminConsolePage() {
+  const router = useRouter();
   const [tab, setTab] = useState<Tab>("overview");
   const [authError, setAuthError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
 
   const [overview, setOverview] = useState<Awaited<ReturnType<typeof api.adminOverview>> | null>(null);
   const [users, setUsers] = useState<Awaited<ReturnType<typeof api.adminUsers>>["users"]>([]);
   const [userSearch, setUserSearch] = useState("");
+  const [userSearchApplied, setUserSearchApplied] = useState("");
   const [faculty, setFaculty] = useState<Awaited<ReturnType<typeof api.adminFaculty>>["faculty"]>([]);
   const [requests, setRequests] = useState<Awaited<ReturnType<typeof api.adminRequests>>["requests"]>([]);
   const [reqFilter, setReqFilter] = useState("");
   const [reqSearch, setReqSearch] = useState("");
+  const [reqSearchApplied, setReqSearchApplied] = useState("");
   const [reqSort, setReqSort] = useState("newest");
   const [reqDetail, setReqDetail] = useState<Awaited<ReturnType<typeof api.adminRequestDetail>> | null>(null);
   const [reqNote, setReqNote] = useState("");
+  const [reqAssignee, setReqAssignee] = useState("");
   const [tickets, setTickets] = useState<Awaited<ReturnType<typeof api.adminSupport>>["tickets"]>([]);
+  const [supportFilter, setSupportFilter] = useState("");
+  const [supportNotes, setSupportNotes] = useState<Record<string, string>>({});
   const [announcements, setAnnouncements] = useState<Awaited<ReturnType<typeof api.adminAnnouncements>>["announcements"]>([]);
   const [logs, setLogs] = useState<Awaited<ReturnType<typeof api.adminAuditLogs>>["logs"]>([]);
 
-  const [annForm, setAnnForm] = useState({ title: "", content: "", category: "info", priority: 1, status: "draft", scheduled_for: "", expires_at: "" });
+  const emptyAnn = { id: "", title: "", content: "", category: "info", priority: 1, status: "draft", scheduled_for: "", expires_at: "" };
+  const [annForm, setAnnForm] = useState(emptyAnn);
+
+  const [mfaCurrentPassword, setMfaCurrentPassword] = useState("");
+  const [mfaCurrentCode, setMfaCurrentCode] = useState("");
   const [mfaSecret, setMfaSecret] = useState<{ secret: string; otpauth_uri: string } | null>(null);
   const [mfaCode, setMfaCode] = useState("");
-  const [actionMsg, setActionMsg] = useState<string | null>(null);
+
+  const runMutation = async (fn: () => Promise<void>, successMessage?: string) => {
+    setBusy(true);
+    setLoadError(null);
+    setActionMsg(null);
+    try {
+      await fn();
+      if (successMessage) setActionMsg(successMessage);
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403) && err.message.toLowerCase().includes("administrator")) {
+        setAuthError(err.message);
+      } else {
+        setLoadError(err instanceof Error ? err.message : "Operation failed.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Debounce search inputs so we don't fire API calls on every keystroke
+  useEffect(() => {
+    const t = setTimeout(() => setUserSearchApplied(userSearch), 300);
+    return () => clearTimeout(t);
+  }, [userSearch]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setReqSearchApplied(reqSearch), 300);
+    return () => clearTimeout(t);
+  }, [reqSearch]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -52,10 +101,10 @@ export default function AdminConsolePage() {
       const ov = await api.adminOverview();
       setOverview(ov);
       const [uRes, fRes, rRes, sRes, aRes, lRes] = await Promise.all([
-        api.adminUsers({ q: userSearch }),
+        api.adminUsers({ q: userSearchApplied }),
         api.adminFaculty(),
-        api.adminRequests({ q: reqSearch, status: reqFilter, sort: reqSort }),
-        api.adminSupport(),
+        api.adminRequests({ q: reqSearchApplied, status: reqFilter, sort: reqSort }),
+        api.adminSupport(supportFilter || undefined),
         api.adminAnnouncements(),
         api.adminAuditLogs(),
       ]);
@@ -74,11 +123,25 @@ export default function AdminConsolePage() {
     } finally {
       setLoading(false);
     }
-  }, [reqFilter, reqSearch, reqSort, userSearch]);
+  }, [reqFilter, reqSearchApplied, reqSort, supportFilter, userSearchApplied]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const handleLogout = async () => {
+    await runMutation(async () => {
+      try {
+        await api.logout();
+      } catch {
+        // Clear local state regardless
+      }
+      clearAuth();
+      router.push("/admin/login");
+    });
+  };
+
+  const adminUsersList = users.filter((u) => u.role === "admin" && u.account_status === "active");
 
   if (authError) {
     return (
@@ -105,9 +168,14 @@ export default function AdminConsolePage() {
           <h1 className="font-serif text-3xl font-semibold text-ink">Administrator Console</h1>
           <p className="text-sm text-ink-muted">Real database-backed users, faculty verification, requests, support, announcements, and audit logs.</p>
         </div>
-        <button type="button" onClick={refresh} className="sci-btn-secondary px-3 py-1.5 text-xs">
-          Refresh Data
-        </button>
+        <div className="flex items-center gap-2">
+          <button type="button" disabled={loading || busy} onClick={() => void refresh()} className="sci-btn-secondary px-3 py-1.5 text-xs">
+            Refresh Data
+          </button>
+          <button type="button" disabled={busy} onClick={() => void handleLogout()} className="sci-btn-secondary px-3 py-1.5 text-xs text-accent">
+            Sign Out
+          </button>
+        </div>
       </header>
 
       {loadError && (
@@ -133,9 +201,11 @@ export default function AdminConsolePage() {
           <button
             key={id}
             type="button"
+            aria-current={tab === id ? "page" : undefined}
             onClick={() => {
               setTab(id);
               setActionMsg(null);
+              setLoadError(null);
             }}
             className={`rounded px-3 py-1.5 text-xs font-semibold transition ${
               tab === id ? "bg-accent text-accent-fg" : "text-ink-muted hover:bg-subtle hover:text-ink"
@@ -189,15 +259,19 @@ export default function AdminConsolePage() {
 
       {tab === "users" && (
         <div className="space-y-4">
-          <div className="flex flex-wrap gap-2">
-            <input
-              type="search"
-              value={userSearch}
-              onChange={(e) => setUserSearch(e.target.value)}
-              placeholder="Search name or email..."
-              className="sci-input w-full max-w-xs px-3 py-1.5 text-xs"
-            />
-            <button type="button" onClick={refresh} className="sci-btn-secondary px-3 py-1.5 text-xs">Search</button>
+          <div className="flex flex-wrap items-end gap-2">
+            <div>
+              <label htmlFor="admin-user-search" className="mb-1 block text-[11px] font-semibold text-ink-subtle">Search users</label>
+              <input
+                id="admin-user-search"
+                type="search"
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                placeholder="Search name or email..."
+                className="sci-input w-full max-w-xs px-3 py-1.5 text-xs"
+              />
+            </div>
+            <button type="button" onClick={() => setUserSearchApplied(userSearch)} className="sci-btn-secondary px-3 py-1.5 text-xs">Search</button>
           </div>
           <div className="sci-panel overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -208,7 +282,7 @@ export default function AdminConsolePage() {
                   <th className="px-4 py-2.5">Status</th>
                   <th className="px-4 py-2.5">Presence</th>
                   <th className="px-4 py-2.5">Activity</th>
-                  <th className="px-4 py-2.5">Actions</th>
+                  <th className="px-4 py-2.5">Account Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -218,7 +292,24 @@ export default function AdminConsolePage() {
                       <p className="font-semibold text-ink">{u.full_name}</p>
                       <p className="text-[11px] text-ink-subtle">{u.email}</p>
                     </td>
-                    <td className="px-4 py-2.5 font-mono">{u.role}</td>
+                    <td className="px-4 py-2.5">
+                      <select
+                        aria-label={`Change role for ${u.email}`}
+                        disabled={busy}
+                        value={u.role}
+                        onChange={(e) =>
+                          void runMutation(async () => {
+                            await api.adminUpdateUser(u.id, { role: e.target.value });
+                            await refresh();
+                          }, `Updated role for ${u.email}.`)
+                        }
+                        className="sci-input px-2 py-1 text-[11px]"
+                      >
+                        <option value="student">student</option>
+                        <option value="instructor">instructor</option>
+                        <option value="admin">admin</option>
+                      </select>
+                    </td>
                     <td className="px-4 py-2.5 font-mono">{u.account_status}</td>
                     <td className="px-4 py-2.5">
                       <span className={`rounded border px-2 py-0.5 text-[11px] font-medium ${presenceBadge(u.presence)}`}>
@@ -234,16 +325,14 @@ export default function AdminConsolePage() {
                     <td className="px-4 py-2.5">
                       <select
                         aria-label={`Change status for ${u.email}`}
+                        disabled={busy}
                         value={u.account_status}
-                        onChange={async (e) => {
-                          try {
+                        onChange={(e) =>
+                          void runMutation(async () => {
                             await api.adminUpdateUser(u.id, { account_status: e.target.value });
-                            setActionMsg(`Updated account status for ${u.email}.`);
                             await refresh();
-                          } catch (err) {
-                            setLoadError(err instanceof Error ? err.message : "Update failed.");
-                          }
-                        }}
+                          }, `Updated account status for ${u.email}.`)
+                        }
                         className="sci-input px-2 py-1 text-[11px]"
                       >
                         <option value="active">active</option>
@@ -301,22 +390,26 @@ export default function AdminConsolePage() {
                     <td className="flex flex-wrap gap-1.5 px-4 py-2.5">
                       <button
                         type="button"
-                        onClick={async () => {
-                          await api.adminUpdateUser(f.id, { faculty_verified: !f.faculty_verified });
-                          setActionMsg(`Updated verification for ${f.full_name}.`);
-                          await refresh();
-                        }}
+                        disabled={busy}
+                        onClick={() =>
+                          void runMutation(async () => {
+                            await api.adminUpdateUser(f.id, { faculty_verified: !f.faculty_verified });
+                            await refresh();
+                          }, `Updated verification for ${f.full_name}.`)
+                        }
                         className="sci-btn-secondary px-2.5 py-1 text-[11px]"
                       >
                         {f.faculty_verified ? "Unverify" : "Verify"}
                       </button>
                       <button
                         type="button"
-                        onClick={async () => {
-                          await api.adminUpdateUser(f.id, { faculty_flagged: !f.faculty_flagged });
-                          setActionMsg(`Updated review flag for ${f.full_name}.`);
-                          await refresh();
-                        }}
+                        disabled={busy}
+                        onClick={() =>
+                          void runMutation(async () => {
+                            await api.adminUpdateUser(f.id, { faculty_flagged: !f.faculty_flagged });
+                            await refresh();
+                          }, `Updated review flag for ${f.full_name}.`)
+                        }
                         className="sci-btn-secondary px-2.5 py-1 text-[11px]"
                       >
                         {f.faculty_flagged ? "Clear flag" : "Flag"}
@@ -332,21 +425,30 @@ export default function AdminConsolePage() {
 
       {tab === "requests" && (
         <div className="space-y-4">
-          <div className="flex flex-wrap gap-2">
-            <input type="search" value={reqSearch} onChange={(e) => setReqSearch(e.target.value)} placeholder="Search requests..." className="sci-input px-3 py-1.5 text-xs" />
-            <select value={reqFilter} onChange={(e) => setReqFilter(e.target.value)} className="sci-input px-3 py-1.5 text-xs">
-              <option value="">All statuses</option>
-              <option value="pending">Pending</option>
-              <option value="under_review">Under Review</option>
-              <option value="approved">Approved</option>
-              <option value="rejected">Rejected</option>
-              <option value="resolved">Resolved</option>
-            </select>
-            <select value={reqSort} onChange={(e) => setReqSort(e.target.value)} className="sci-input px-3 py-1.5 text-xs">
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
-            </select>
-            <button type="button" onClick={refresh} className="sci-btn-secondary px-3 py-1.5 text-xs">Apply</button>
+          <div className="flex flex-wrap items-end gap-2">
+            <div>
+              <label htmlFor="admin-req-search" className="mb-1 block text-[11px] font-semibold text-ink-subtle">Search requests</label>
+              <input id="admin-req-search" type="search" value={reqSearch} onChange={(e) => setReqSearch(e.target.value)} placeholder="Subject, name, email..." className="sci-input px-3 py-1.5 text-xs" />
+            </div>
+            <div>
+              <label htmlFor="admin-req-filter" className="mb-1 block text-[11px] font-semibold text-ink-subtle">Status</label>
+              <select id="admin-req-filter" value={reqFilter} onChange={(e) => setReqFilter(e.target.value)} className="sci-input px-3 py-1.5 text-xs">
+                <option value="">All statuses</option>
+                <option value="pending">Pending</option>
+                <option value="under_review">Under Review</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+                <option value="resolved">Resolved</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="admin-req-sort" className="mb-1 block text-[11px] font-semibold text-ink-subtle">Sort</label>
+              <select id="admin-req-sort" value={reqSort} onChange={(e) => setReqSort(e.target.value)} className="sci-input px-3 py-1.5 text-xs">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+              </select>
+            </div>
+            <button type="button" onClick={() => setReqSearchApplied(reqSearch)} className="sci-btn-secondary px-3 py-1.5 text-xs">Apply</button>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-12">
@@ -358,11 +460,14 @@ export default function AdminConsolePage() {
                   <button
                     key={r.id}
                     type="button"
-                    onClick={async () => {
-                      const d = await api.adminRequestDetail(r.id);
-                      setReqDetail(d);
-                      setReqNote(d.request.internal_notes || "");
-                    }}
+                    onClick={() =>
+                      void runMutation(async () => {
+                        const d = await api.adminRequestDetail(r.id);
+                        setReqDetail(d);
+                        setReqNote(d.request.internal_notes || "");
+                        setReqAssignee(r.assigned_admin_id || "");
+                      })
+                    }
                     className="flex w-full items-start justify-between gap-3 p-4 text-left text-xs hover:bg-subtle"
                   >
                     <div>
@@ -377,7 +482,7 @@ export default function AdminConsolePage() {
 
             <div className="sci-panel p-4 lg:col-span-5">
               {!reqDetail ? (
-                <p className="text-xs text-ink-subtle">Select a request to inspect details, update status, and view history.</p>
+                <p className="text-xs text-ink-subtle">Select a request to inspect details, assign an administrator, update status, and view history.</p>
               ) : (
                 <div className="space-y-3 text-xs">
                   <div>
@@ -385,6 +490,15 @@ export default function AdminConsolePage() {
                     <h3 className="font-serif text-base font-semibold text-ink">{reqDetail.request.subject}</h3>
                     <p className="mt-1 text-ink-muted">{reqDetail.request.details}</p>
                   </div>
+                  <label className="block space-y-1">
+                    <span className="font-semibold text-ink">Assigned administrator</span>
+                    <select value={reqAssignee} onChange={(e) => setReqAssignee(e.target.value)} className="sci-input w-full px-2.5 py-1.5 text-xs">
+                      <option value="">Unassigned</option>
+                      {adminUsersList.map((adm) => (
+                        <option key={adm.id} value={adm.id}>{adm.full_name} ({adm.email})</option>
+                      ))}
+                    </select>
+                  </label>
                   <label className="block space-y-1">
                     <span className="font-semibold text-ink">Internal notes</span>
                     <textarea value={reqNote} onChange={(e) => setReqNote(e.target.value)} rows={3} className="sci-input w-full px-2.5 py-1.5 text-xs" />
@@ -394,12 +508,19 @@ export default function AdminConsolePage() {
                       <button
                         key={st}
                         type="button"
-                        onClick={async () => {
-                          await api.adminUpdateRequest(reqDetail.request.id, { status: st, internal_notes: reqNote, history_note: `Set to ${st}.` });
-                          setActionMsg(`Request ${reqDetail.request.ref} updated to ${st}.`);
-                          setReqDetail(await api.adminRequestDetail(reqDetail.request.id));
-                          await refresh();
-                        }}
+                        disabled={busy}
+                        onClick={() =>
+                          void runMutation(async () => {
+                            await api.adminUpdateRequest(reqDetail.request.id, {
+                              status: st,
+                              assigned_admin_id: reqAssignee,
+                              internal_notes: reqNote,
+                              history_note: `Set to ${st}.`,
+                            });
+                            setReqDetail(await api.adminRequestDetail(reqDetail.request.id));
+                            await refresh();
+                          }, `Request ${reqDetail.request.ref} updated to ${st}.`)
+                        }
                         className={st === "approved" ? "sci-btn-primary px-2.5 py-1 text-[11px]" : "sci-btn-secondary px-2.5 py-1 text-[11px]"}
                       >
                         {st.replace("_", " ")}
@@ -422,81 +543,167 @@ export default function AdminConsolePage() {
       )}
 
       {tab === "support" && (
-        <div className="sci-panel divide-y divide-line">
-          {tickets.length === 0 ? (
-            <p className="p-6 text-center text-sm text-ink-subtle">No support tickets have been submitted yet.</p>
-          ) : (
-            tickets.map((t) => (
-              <div key={t.id} className="space-y-2 p-4 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="font-semibold text-ink">{t.subject}</p>
-                    <p className="text-[11px] text-ink-subtle">{t.ref} · {t.name} ({t.email}) · {t.category}</p>
+        <div className="space-y-4">
+          <div className="flex items-end gap-2">
+            <div>
+              <label htmlFor="admin-support-filter" className="mb-1 block text-[11px] font-semibold text-ink-subtle">Filter status</label>
+              <select id="admin-support-filter" value={supportFilter} onChange={(e) => setSupportFilter(e.target.value)} className="sci-input px-3 py-1.5 text-xs">
+                <option value="">All tickets</option>
+                <option value="open">open</option>
+                <option value="in_progress">in_progress</option>
+                <option value="resolved">resolved</option>
+                <option value="closed">closed</option>
+              </select>
+            </div>
+          </div>
+          <div className="sci-panel divide-y divide-line">
+            {tickets.length === 0 ? (
+              <p className="p-6 text-center text-sm text-ink-subtle">No support tickets match this filter.</p>
+            ) : (
+              tickets.map((t) => (
+                <div key={t.id} className="space-y-2 p-4 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-ink">{t.subject}</p>
+                      <p className="text-[11px] text-ink-subtle">{t.ref} · {t.name} ({t.email}) · {t.category}</p>
+                    </div>
+                    <select
+                      aria-label={`Change status for ticket ${t.ref}`}
+                      disabled={busy}
+                      value={t.status}
+                      onChange={(e) =>
+                        void runMutation(async () => {
+                          await api.adminUpdateSupport(t.id, { status: e.target.value, internal_notes: supportNotes[t.id] ?? t.internal_notes });
+                          await refresh();
+                        }, `Ticket ${t.ref} updated to ${e.target.value}.`)
+                      }
+                      className="sci-input px-2 py-1 text-[11px]"
+                    >
+                      <option value="open">open</option>
+                      <option value="in_progress">in_progress</option>
+                      <option value="resolved">resolved</option>
+                      <option value="closed">closed</option>
+                    </select>
                   </div>
-                  <select
-                    value={t.status}
-                    onChange={async (e) => {
-                      await api.adminUpdateSupport(t.id, { status: e.target.value });
-                      setActionMsg(`Ticket ${t.ref} updated to ${e.target.value}.`);
-                      await refresh();
-                    }}
-                    className="sci-input px-2 py-1 text-[11px]"
-                  >
-                    <option value="open">open</option>
-                    <option value="in_progress">in_progress</option>
-                    <option value="resolved">resolved</option>
-                    <option value="closed">closed</option>
-                  </select>
+                  <p className="text-ink-muted">{t.message}</p>
+                  <div className="flex flex-wrap items-end gap-2 pt-1">
+                    <div className="min-w-[200px] flex-1">
+                      <label htmlFor={`ticket-note-${t.id}`} className="mb-0.5 block text-[10px] font-semibold text-ink-subtle">Internal note</label>
+                      <input
+                        id={`ticket-note-${t.id}`}
+                        type="text"
+                        value={supportNotes[t.id] ?? t.internal_notes ?? ""}
+                        onChange={(e) => setSupportNotes((prev) => ({ ...prev, [t.id]: e.target.value }))}
+                        placeholder="Add internal review note..."
+                        className="sci-input w-full px-2.5 py-1 text-[11px]"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void runMutation(async () => {
+                          await api.adminUpdateSupport(t.id, { internal_notes: supportNotes[t.id] ?? t.internal_notes ?? "" });
+                          await refresh();
+                        }, `Saved note for ticket ${t.ref}.`)
+                      }
+                      className="sci-btn-secondary px-2.5 py-1 text-[11px]"
+                    >
+                      Save Note
+                    </button>
+                  </div>
                 </div>
-                <p className="text-ink-muted">{t.message}</p>
-              </div>
-            ))
-          )}
+              ))
+            )}
+          </div>
         </div>
       )}
 
       {tab === "announcements" && (
         <div className="grid gap-5 lg:grid-cols-12">
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
-              await api.adminCreateAnnouncement({
-                title: annForm.title,
-                content: annForm.content,
-                category: annForm.category,
-                priority: Number(annForm.priority),
-                status: annForm.status,
-                scheduled_for: annForm.scheduled_for || undefined,
-                expires_at: annForm.expires_at || undefined,
-              });
-              setAnnForm({ title: "", content: "", category: "info", priority: 1, status: "draft", scheduled_for: "", expires_at: "" });
-              setActionMsg("Announcement saved.");
-              await refresh();
+              void runMutation(async () => {
+                const payload = {
+                  title: annForm.title,
+                  content: annForm.content,
+                  category: annForm.category,
+                  priority: Number(annForm.priority),
+                  status: annForm.status,
+                  scheduled_for: annForm.scheduled_for ? new Date(annForm.scheduled_for).toISOString() : undefined,
+                  expires_at: annForm.expires_at ? new Date(annForm.expires_at).toISOString() : undefined,
+                };
+                if (annForm.id) {
+                  await api.adminUpdateAnnouncement(annForm.id, payload);
+                } else {
+                  await api.adminCreateAnnouncement(payload);
+                }
+                setAnnForm(emptyAnn);
+                await refresh();
+              }, annForm.id ? "Announcement updated." : "Announcement created.");
             }}
             className="sci-panel space-y-3 p-4 text-xs lg:col-span-5"
           >
-            <h2 className="font-serif text-base font-semibold text-ink">Create Announcement</h2>
-            <input required value={annForm.title} onChange={(e) => setAnnForm({ ...annForm, title: e.target.value })} placeholder="Title" className="sci-input w-full px-3 py-1.5 text-xs" />
-            <textarea required rows={3} value={annForm.content} onChange={(e) => setAnnForm({ ...annForm, content: e.target.value })} placeholder="Announcement text" className="sci-input w-full px-3 py-1.5 text-xs" />
-            <div className="grid grid-cols-3 gap-2">
-              <select value={annForm.category} onChange={(e) => setAnnForm({ ...annForm, category: e.target.value })} className="sci-input px-2 py-1.5 text-xs">
-                <option value="info">info</option>
-                <option value="release">release</option>
-                <option value="maintenance">maintenance</option>
-                <option value="event">event</option>
-              </select>
-              <select value={annForm.priority} onChange={(e) => setAnnForm({ ...annForm, priority: Number(e.target.value) })} className="sci-input px-2 py-1.5 text-xs">
-                <option value={1}>Priority 1</option>
-                <option value={2}>Priority 2</option>
-                <option value={3}>Priority 3</option>
-              </select>
-              <select value={annForm.status} onChange={(e) => setAnnForm({ ...annForm, status: e.target.value })} className="sci-input px-2 py-1.5 text-xs">
-                <option value="draft">draft</option>
-                <option value="published">published</option>
-                <option value="scheduled">scheduled</option>
-              </select>
+            <div className="flex items-center justify-between">
+              <h2 className="font-serif text-base font-semibold text-ink">
+                {annForm.id ? "Edit Announcement" : "Create Announcement"}
+              </h2>
+              {annForm.id && (
+                <button type="button" onClick={() => setAnnForm(emptyAnn)} className="text-[11px] font-semibold text-accent hover:underline">
+                  Cancel Edit
+                </button>
+              )}
             </div>
-            <button type="submit" className="sci-btn-primary w-full py-2 text-xs">Save Announcement</button>
+            <div>
+              <label htmlFor="ann-title" className="mb-1 block font-semibold text-ink">Title</label>
+              <input id="ann-title" required value={annForm.title} onChange={(e) => setAnnForm({ ...annForm, title: e.target.value })} placeholder="Announcement headline" className="sci-input w-full px-3 py-1.5 text-xs" />
+            </div>
+            <div>
+              <label htmlFor="ann-content" className="mb-1 block font-semibold text-ink">Content</label>
+              <textarea id="ann-content" required rows={3} value={annForm.content} onChange={(e) => setAnnForm({ ...annForm, content: e.target.value })} placeholder="Announcement details" className="sci-input w-full px-3 py-1.5 text-xs" />
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label htmlFor="ann-category" className="mb-1 block text-[10px] font-semibold text-ink-subtle">Category</label>
+                <select id="ann-category" value={annForm.category} onChange={(e) => setAnnForm({ ...annForm, category: e.target.value })} className="sci-input w-full px-2 py-1.5 text-xs">
+                  <option value="info">info</option>
+                  <option value="release">release</option>
+                  <option value="maintenance">maintenance</option>
+                  <option value="event">event</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="ann-priority" className="mb-1 block text-[10px] font-semibold text-ink-subtle">Priority</label>
+                <select id="ann-priority" value={annForm.priority} onChange={(e) => setAnnForm({ ...annForm, priority: Number(e.target.value) })} className="sci-input w-full px-2 py-1.5 text-xs">
+                  <option value={1}>Priority 1</option>
+                  <option value={2}>Priority 2</option>
+                  <option value={3}>Priority 3</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="ann-status" className="mb-1 block text-[10px] font-semibold text-ink-subtle">Status</label>
+                <select id="ann-status" value={annForm.status} onChange={(e) => setAnnForm({ ...annForm, status: e.target.value })} className="sci-input w-full px-2 py-1.5 text-xs">
+                  <option value="draft">draft</option>
+                  <option value="published">published</option>
+                  <option value="scheduled">scheduled</option>
+                  <option value="unpublished">unpublished</option>
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div>
+                <label htmlFor="ann-scheduled" className="mb-1 block text-[10px] font-semibold text-ink-subtle">Scheduled for (optional)</label>
+                <input id="ann-scheduled" type="datetime-local" value={annForm.scheduled_for} onChange={(e) => setAnnForm({ ...annForm, scheduled_for: e.target.value })} className="sci-input w-full px-2 py-1.5 text-xs" />
+              </div>
+              <div>
+                <label htmlFor="ann-expires" className="mb-1 block text-[10px] font-semibold text-ink-subtle">Expires at (optional)</label>
+                <input id="ann-expires" type="datetime-local" value={annForm.expires_at} onChange={(e) => setAnnForm({ ...annForm, expires_at: e.target.value })} className="sci-input w-full px-2 py-1.5 text-xs" />
+              </div>
+            </div>
+            <button type="submit" disabled={busy} className="sci-btn-primary w-full py-2 text-xs">
+              {annForm.id ? "Update Announcement" : "Save Announcement"}
+            </button>
           </form>
 
           <div className="sci-panel divide-y divide-line lg:col-span-7">
@@ -507,24 +714,49 @@ export default function AdminConsolePage() {
                 <div key={a.id} className="space-y-1.5 p-4 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-semibold text-ink">{a.title}</p>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="rounded border border-line bg-subtle px-2 py-0.5 font-mono text-[10px]">{a.status}</span>
                       <button
                         type="button"
-                        onClick={async () => {
-                          await api.adminUpdateAnnouncement(a.id, { status: a.status === "published" ? "unpublished" : "published" });
-                          await refresh();
-                        }}
+                        onClick={() =>
+                          setAnnForm({
+                            id: a.id,
+                            title: a.title,
+                            content: a.content,
+                            category: a.category,
+                            priority: a.priority,
+                            status: a.status,
+                            scheduled_for: toDatetimeLocal(a.scheduled_for),
+                            expires_at: toDatetimeLocal(a.expires_at),
+                          })
+                        }
+                        className="sci-btn-secondary px-2 py-0.5 text-[11px]"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void runMutation(async () => {
+                            await api.adminUpdateAnnouncement(a.id, { status: a.status === "published" ? "unpublished" : "published" });
+                            await refresh();
+                          }, a.status === "published" ? "Announcement unpublished." : "Announcement published.")
+                        }
                         className="sci-btn-secondary px-2 py-0.5 text-[11px]"
                       >
                         {a.status === "published" ? "Unpublish" : "Publish"}
                       </button>
                       <button
                         type="button"
-                        onClick={async () => {
-                          await api.adminDeleteAnnouncement(a.id);
-                          await refresh();
-                        }}
+                        disabled={busy}
+                        onClick={() =>
+                          void runMutation(async () => {
+                            await api.adminDeleteAnnouncement(a.id);
+                            if (annForm.id === a.id) setAnnForm(emptyAnn);
+                            await refresh();
+                          }, "Announcement deleted.")
+                        }
                         className="rounded border border-err/30 px-2 py-0.5 text-[11px] text-err"
                       >
                         Delete
@@ -532,6 +764,12 @@ export default function AdminConsolePage() {
                     </div>
                   </div>
                   <p className="text-ink-muted">{a.content}</p>
+                  {(a.scheduled_for || a.expires_at) && (
+                    <p className="font-mono text-[10px] text-ink-subtle">
+                      {a.scheduled_for ? `Scheduled: ${new Date(a.scheduled_for).toLocaleString()} ` : ""}
+                      {a.expires_at ? `Expires: ${new Date(a.expires_at).toLocaleString()}` : ""}
+                    </p>
+                  )}
                 </div>
               ))
             )}
@@ -573,39 +811,61 @@ export default function AdminConsolePage() {
       {tab === "security" && (
         <div className="sci-panel max-w-lg space-y-4 p-5 text-xs">
           <h2 className="font-serif text-base font-semibold text-ink">Administrator TOTP MFA</h2>
-          <p className="text-ink-muted">Protect this administrator account with an RFC 6238 authenticator app (6-digit rolling code).</p>
+          <p className="text-ink-muted">Protect this administrator account with an RFC 6238 authenticator app (6-digit rolling code). Existing active MFA remains enabled until a replacement secret is verified.</p>
           {!mfaSecret ? (
-            <button
-              type="button"
-              onClick={async () => {
-                setMfaSecret(await api.adminMfaSetup());
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void runMutation(async () => {
+                  const res = await api.adminMfaSetup({
+                    current_password: mfaCurrentPassword,
+                    current_totp_code: mfaCurrentCode || undefined,
+                  });
+                  setMfaSecret(res);
+                  setMfaCurrentPassword("");
+                  setMfaCurrentCode("");
+                }, "Generated pending MFA secret. Verify with a 6-digit code to activate.");
               }}
-              className="sci-btn-secondary px-4 py-2 text-xs"
+              className="space-y-3"
             >
-              Generate MFA Secret
-            </button>
+              <div>
+                <label htmlFor="mfa-current-pw" className="mb-1 block font-semibold text-ink">Current password (required)</label>
+                <input id="mfa-current-pw" type="password" required value={mfaCurrentPassword} onChange={(e) => setMfaCurrentPassword(e.target.value)} className="sci-input w-full px-3 py-1.5 text-xs" />
+              </div>
+              <div>
+                <label htmlFor="mfa-current-code" className="mb-1 block font-semibold text-ink">Current authenticator code (if MFA already enabled)</label>
+                <input id="mfa-current-code" type="text" inputMode="numeric" value={mfaCurrentCode} onChange={(e) => setMfaCurrentCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="6-digit code" className="sci-input w-full px-3 py-1.5 font-mono text-xs" />
+              </div>
+              <button type="submit" disabled={busy} className="sci-btn-secondary px-4 py-2 text-xs">
+                Generate MFA Secret
+              </button>
+            </form>
           ) : (
-            <div className="space-y-3">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void runMutation(async () => {
+                  await api.adminMfaEnable(mfaCode);
+                  setMfaSecret(null);
+                  setMfaCode("");
+                }, "TOTP MFA is now enabled for your administrator account.");
+              }}
+              className="space-y-3"
+            >
               <div className="rounded border border-highlight-line bg-highlight p-3 font-mono text-[11px] text-highlight-ink">
                 <p>Secret: {mfaSecret.secret}</p>
                 <p className="mt-1 break-all">URI: {mfaSecret.otpauth_uri}</p>
               </div>
-              <div className="flex gap-2">
-                <input value={mfaCode} onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="6-digit code" className="sci-input px-3 py-1.5 font-mono text-xs" />
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await api.adminMfaEnable(mfaCode);
-                    setActionMsg("TOTP MFA is now enabled for your administrator account.");
-                    setMfaSecret(null);
-                    setMfaCode("");
-                  }}
-                  className="sci-btn-primary px-4 py-1.5 text-xs"
-                >
+              <div className="flex flex-wrap items-end gap-2">
+                <div>
+                  <label htmlFor="mfa-enable-code" className="mb-1 block font-semibold text-ink">6-digit authenticator code</label>
+                  <input id="mfa-enable-code" required value={mfaCode} onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="123456" className="sci-input px-3 py-1.5 font-mono text-xs" />
+                </div>
+                <button type="submit" disabled={busy || mfaCode.length !== 6} className="sci-btn-primary px-4 py-1.5 text-xs">
                   Verify & Enable
                 </button>
               </div>
-            </div>
+            </form>
           )}
         </div>
       )}

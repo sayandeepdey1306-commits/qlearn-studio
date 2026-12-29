@@ -6,12 +6,14 @@ import re
 import secrets
 from typing import Optional
 from urllib.parse import urlencode
+import uuid
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
+from sqlalchemy import update as sa_update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -26,7 +28,9 @@ from app.core.security import (
     create_signed_ephemeral_token,
     decode_ephemeral_token,
     decode_token,
+    decrypt_totp_secret,
     dummy_verify_password,
+    encrypt_totp_secret,
     extract_raw_token,
     generate_pkce_pair,
     generate_totp_secret,
@@ -37,7 +41,7 @@ from app.core.security import (
     require_admin,
     totp_provisioning_uri,
     verify_password,
-    verify_totp_code,
+    verify_totp_step,
 )
 from app.models.models import OAuthAccount, PasswordResetToken, RevokedToken, User
 
@@ -66,6 +70,11 @@ class AdminLoginRequest(BaseModel):
     email: str = Field(min_length=1, max_length=255)
     password: str = Field(min_length=1, max_length=256)
     totp_code: Optional[str] = Field(default=None, max_length=12)
+
+
+class MfaSetupRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    current_totp_code: Optional[str] = Field(default=None, max_length=12)
 
 
 class MfaEnableRequest(BaseModel):
@@ -142,6 +151,8 @@ def register(payload: RegisterRequest, response: Response, db: Session = Depends
     email = payload.email.strip().lower()
     if not _EMAIL_RE.match(email):
         raise HTTPException(status_code=422, detail="Invalid email address format.")
+    if not payload.password.strip() or len(payload.password.strip()) < 8:
+        raise HTTPException(status_code=422, detail="Password must contain at least 8 non-whitespace characters.")
     if len(payload.password.encode("utf-8")) > MAX_PASSWORD_UTF8_BYTES:
         raise HTTPException(
             status_code=422,
@@ -203,6 +214,20 @@ def login(payload: LoginRequest, response: Response, db: Session = Depends(get_d
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
         )
+    # SEC-01: Enforce strict isolation — admins must sign in via /api/v1/auth/admin/login (MFA + audit + sensitive rate limit)
+    if user.role == "admin":
+        record_admin_audit(
+            db,
+            actor=user,
+            action="admin.login_blocked_standard_endpoint",
+            target_type="auth",
+            outcome="denied",
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password.",
+        )
     if getattr(user, "account_status", "active") != "active":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -248,16 +273,30 @@ def admin_login(payload: AdminLoginRequest, response: Response, db: Session = De
             db, actor=user, action="admin.login", target_type="auth", outcome="denied", metadata={"reason": "not_admin_or_inactive"}
         )
         db.commit()
-        raise HTTPException(status_code=403, detail="Administrator privileges required.")
+        raise HTTPException(status_code=401, detail="Invalid administrator credentials.")
 
     if user.totp_enabled:
-        if not payload.totp_code or not verify_totp_code(user.totp_secret or "", payload.totp_code):
+        try:
+            decrypted_secret = decrypt_totp_secret(user.totp_secret or "")
+        except ValueError:
+            decrypted_secret = ""
+        matched_step = verify_totp_step(
+            decrypted_secret,
+            payload.totp_code or "",
+            last_used_step=getattr(user, "totp_last_used_step", None),
+        )
+        if matched_step is None:
             record_admin_audit(
-                db, actor=user, action="admin.login", target_type="auth", outcome="denied", metadata={"reason": "invalid_mfa"}
+                db, actor=user, action="admin.login", target_type="auth", outcome="denied", metadata={"reason": "invalid_or_replayed_mfa"}
             )
             db.commit()
-            raise HTTPException(status_code=401, detail="Valid 6-digit authenticator code required.")
+            raise HTTPException(status_code=401, detail="Invalid administrator credentials.")
+        user.totp_last_used_step = matched_step
     elif settings.admin_mfa_required:
+        record_admin_audit(
+            db, actor=user, action="admin.login", target_type="auth", outcome="denied", metadata={"reason": "mfa_required_not_enrolled"}
+        )
+        db.commit()
         raise HTTPException(
             status_code=403,
             detail="Administrator MFA enrollment is required by policy.",
@@ -279,10 +318,34 @@ def admin_login(payload: AdminLoginRequest, response: Response, db: Session = De
 
 
 @router.post("/admin/mfa/setup")
-def admin_mfa_setup(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def admin_mfa_setup(
+    payload: MfaSetupRequest,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    if not verify_password(payload.current_password, admin.password_hash):
+        record_admin_audit(db, actor=admin, action="admin.mfa.setup", target_type="user", target_id=admin.id, outcome="denied")
+        db.commit()
+        raise HTTPException(status_code=401, detail="Current password verification failed.")
+    if admin.totp_enabled:
+        try:
+            active_secret = decrypt_totp_secret(admin.totp_secret or "")
+        except ValueError:
+            active_secret = ""
+        matched_step = verify_totp_step(
+            active_secret,
+            payload.current_totp_code or "",
+            last_used_step=getattr(admin, "totp_last_used_step", None),
+        )
+        if matched_step is None:
+            record_admin_audit(db, actor=admin, action="admin.mfa.setup", target_type="user", target_id=admin.id, outcome="denied")
+            db.commit()
+            raise HTTPException(status_code=401, detail="Current authenticator code required to rotate MFA.")
+        admin.totp_last_used_step = matched_step
+
+    # SEC-04: Store pending secret encrypted; DO NOT disable existing active MFA until verified in /mfa/enable
     secret = generate_totp_secret()
-    admin.totp_secret = secret
-    admin.totp_enabled = False
+    admin.totp_pending_secret = encrypt_totp_secret(secret)
     record_admin_audit(db, actor=admin, action="admin.mfa.setup", target_type="user", target_id=admin.id)
     db.commit()
     return {
@@ -293,11 +356,24 @@ def admin_mfa_setup(admin: User = Depends(require_admin), db: Session = Depends(
 
 @router.post("/admin/mfa/enable")
 def admin_mfa_enable(payload: MfaEnableRequest, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
-    if not admin.totp_secret:
+    raw_pending = getattr(admin, "totp_pending_secret", None) or admin.totp_secret
+    if not raw_pending:
         raise HTTPException(status_code=400, detail="Run MFA setup first.")
-    if not verify_totp_code(admin.totp_secret, payload.totp_code):
-        raise HTTPException(status_code=400, detail="Invalid 6-digit authenticator code.")
+    try:
+        pending_secret = decrypt_totp_secret(raw_pending)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Stored MFA secret could not be decrypted. Run setup again.")
+    matched_step = verify_totp_step(
+        pending_secret,
+        payload.totp_code,
+        last_used_step=getattr(admin, "totp_last_used_step", None),
+    )
+    if matched_step is None:
+        raise HTTPException(status_code=400, detail="Invalid or already-used 6-digit authenticator code.")
+    admin.totp_secret = encrypt_totp_secret(pending_secret)
+    admin.totp_pending_secret = None
     admin.totp_enabled = True
+    admin.totp_last_used_step = matched_step
     record_admin_audit(db, actor=admin, action="admin.mfa.enable", target_type="user", target_id=admin.id)
     db.commit()
     return {"totp_enabled": True}
@@ -339,6 +415,18 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
     user = db.query(User).filter(User.email == email).first()
     if user and getattr(user, "account_status", "active") == "active":
         now = datetime.now(timezone.utc)
+        # SEC-07: Per-account 60s resend cooldown to prevent inbox bombing / reset DoS
+        latest = (
+            db.query(PasswordResetToken)
+            .filter(PasswordResetToken.user_id == user.id)
+            .order_by(PasswordResetToken.created_at.desc())
+            .first()
+        )
+        if latest and latest.created_at:
+            created = latest.created_at if latest.created_at.tzinfo else latest.created_at.replace(tzinfo=timezone.utc)
+            if (now - created).total_seconds() < 60:
+                return {"message": "If an account exists for that email, a single-use verification code has been sent."}
+
         # Invalidate all prior unused tokens for this user
         db.query(PasswordResetToken).filter(
             PasswordResetToken.user_id == user.id,
@@ -356,12 +444,11 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
             )
         )
         db.commit()
-        delivered = send_password_reset_email(user.email, code, expires_minutes=_RESET_TTL_MINUTES)
-        if not delivered:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Unable to deliver the recovery email right now. Please try again later or contact Support.",
-            )
+        try:
+            # Return uniform generic 200 even on transient provider errors so email existence isn't leaked
+            send_password_reset_email(user.email, code, expires_minutes=_RESET_TTL_MINUTES)
+        except Exception:
+            pass
 
     return {"message": "If an account exists for that email, a single-use verification code has been sent."}
 
@@ -369,11 +456,13 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
 @router.post("/reset-password")
 def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)):
     email = payload.email.strip().lower()
+    if not payload.new_password.strip() or len(payload.new_password.strip()) < 8:
+        raise HTTPException(status_code=422, detail="Password must contain at least 8 non-whitespace characters.")
     if len(payload.new_password.encode("utf-8")) > MAX_PASSWORD_UTF8_BYTES:
         raise HTTPException(status_code=422, detail=f"Password must not exceed {MAX_PASSWORD_UTF8_BYTES} UTF-8 bytes.")
 
     user = db.query(User).filter(User.email == email).first()
-    if not user:
+    if not user or getattr(user, "account_status", "active") != "active":
         raise HTTPException(status_code=400, detail="Invalid or expired verification code.")
 
     now = datetime.now(timezone.utc)
@@ -395,18 +484,35 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db))
         db.commit()
         raise HTTPException(status_code=400, detail="Verification code has expired or exceeded attempt limits.")
 
+    # SEC-08: Atomically reserve an attempt slot before comparing the HMAC digest (prevents TOCTOU races)
+    res = db.execute(
+        sa_update(PasswordResetToken)
+        .where(
+            PasswordResetToken.id == token_row.id,
+            PasswordResetToken.used_at.is_(None),
+            PasswordResetToken.attempts < PasswordResetToken.max_attempts,
+        )
+        .values(attempts=PasswordResetToken.attempts + 1)
+    )
+    if res.rowcount != 1:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Invalid or expired verification code.")
+    db.commit()
+    db.refresh(token_row)
+
     provided_hash = hash_secret_code(payload.code.strip(), purpose="password-reset")
     if not hmac.compare_digest(token_row.code_hash, provided_hash):
-        token_row.attempts += 1
         if token_row.attempts >= token_row.max_attempts:
             token_row.used_at = now
-        db.commit()
+            db.commit()
         raise HTTPException(status_code=400, detail="Invalid or expired verification code.")
 
     # Single-use consumption + global session invalidation via token_version increment
     token_row.used_at = now
     user.password_hash = hash_password(payload.new_password)
     user.token_version = int(user.token_version or 0) + 1
+    if user.role == "admin":
+        record_admin_audit(db, actor=user, action="admin.password_reset", target_type="user", target_id=user.id)
     db.commit()
     return {"status": "password_updated", "message": "Your password has been updated. Please sign in with your new password."}
 
@@ -437,7 +543,13 @@ def oauth_start(provider: str, mode: str = Query(default="login")):
     base = settings.get_oauth_base_url()
     callback_url = f"{base}/api/v1/auth/oauth/{prov}/callback"
     state_jwt = create_signed_ephemeral_token(
-        {"nonce": state_nonce, "provider": prov, "verifier": verifier, "mode": mode if mode in {"login", "register"} else "login"},
+        {
+            "jti": f"oauth:{uuid.uuid4()}",
+            "nonce": state_nonce,
+            "provider": prov,
+            "verifier": verifier,
+            "mode": mode if mode in {"login", "register"} else "login",
+        },
         ttl_seconds=600,
         typ="oauth_state",
     )
@@ -480,6 +592,15 @@ def oauth_start(provider: str, mode: str = Query(default="login")):
     return redirect
 
 
+def _clear_oauth_cookie(resp: RedirectResponse) -> RedirectResponse:
+    resp.delete_cookie(key=_OAUTH_COOKIE_NAME, path="/", samesite="lax", httponly=True, secure=_cookie_secure())
+    return resp
+
+
+def _oauth_error_redirect(base: str, code: str) -> RedirectResponse:
+    return _clear_oauth_cookie(RedirectResponse(url=f"{base}/auth?oauth_error={code}", status_code=302))
+
+
 @router.get("/oauth/{provider}/callback")
 def oauth_callback(
     provider: str,
@@ -493,7 +614,7 @@ def oauth_callback(
     base = settings.get_oauth_base_url()
     prov = provider.strip().lower()
     if error or not code or not state or prov not in {"google", "github"}:
-        return RedirectResponse(url=f"{base}/auth?oauth_error=cancelled_or_invalid", status_code=302)
+        return _oauth_error_redirect(base, "cancelled_or_invalid")
 
     cookie_val = request.cookies.get(_OAUTH_COOKIE_NAME)
     saved = decode_ephemeral_token(cookie_val or "", expected_typ="oauth_state")
@@ -502,7 +623,21 @@ def oauth_callback(
         or saved.get("provider") != prov
         or not hmac.compare_digest(str(saved.get("nonce", "")), state)
     ):
-        return RedirectResponse(url=f"{base}/auth?oauth_error=state_mismatch", status_code=302)
+        return _oauth_error_redirect(base, "state_mismatch")
+
+    # SEC-05: Consume OAuth state jti single-use server-side
+    state_jti = str(saved.get("jti", ""))
+    if not state_jti:
+        return _oauth_error_redirect(base, "state_mismatch")
+    prune_expired_revoked_tokens(db)
+    if db.query(RevokedToken).filter(RevokedToken.jti == state_jti).first():
+        return _oauth_error_redirect(base, "state_replayed")
+    db.add(RevokedToken(jti=state_jti, expires_at=datetime.now(timezone.utc) + timedelta(minutes=15)))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return _oauth_error_redirect(base, "state_replayed")
 
     callback_url = f"{base}/api/v1/auth/oauth/{prov}/callback"
     verifier = str(saved.get("verifier", ""))
@@ -526,20 +661,23 @@ def oauth_callback(
                 timeout=12.0,
             )
             if tok_res.status_code != 200:
-                return RedirectResponse(url=f"{base}/auth?oauth_error=token_exchange_failed", status_code=302)
+                return _oauth_error_redirect(base, "token_exchange_failed")
             access_tok = tok_res.json().get("access_token", "")
+            if not access_tok:
+                return _oauth_error_redirect(base, "token_exchange_failed")
             info_res = httpx.get(
                 "https://openidconnect.googleapis.com/v1/userinfo",
                 headers={"Authorization": f"Bearer {access_tok}"},
                 timeout=12.0,
             )
             if info_res.status_code != 200:
-                return RedirectResponse(url=f"{base}/auth?oauth_error=profile_failed", status_code=302)
+                return _oauth_error_redirect(base, "profile_failed")
             info = info_res.json()
             provider_uid = str(info.get("sub", ""))
             email = str(info.get("email", "")).strip().lower()
             full_name = str(info.get("name", "")).strip() or email.split("@")[0]
-            email_verified = bool(info.get("email_verified", False))
+            # Strict boolean check (bool("false") would evaluate True!)
+            email_verified = info.get("email_verified") is True
         else:
             tok_res = httpx.post(
                 "https://github.com/login/oauth/access_token",
@@ -554,29 +692,29 @@ def oauth_callback(
                 timeout=12.0,
             )
             if tok_res.status_code != 200:
-                return RedirectResponse(url=f"{base}/auth?oauth_error=token_exchange_failed", status_code=302)
+                return _oauth_error_redirect(base, "token_exchange_failed")
             access_tok = tok_res.json().get("access_token", "")
+            if not access_tok:
+                return _oauth_error_redirect(base, "token_exchange_failed")
             hdr = {"Authorization": f"Bearer {access_tok}", "Accept": "application/vnd.github+json"}
             u_res = httpx.get("https://api.github.com/user", headers=hdr, timeout=12.0)
             if u_res.status_code != 200:
-                return RedirectResponse(url=f"{base}/auth?oauth_error=profile_failed", status_code=302)
+                return _oauth_error_redirect(base, "profile_failed")
             u_info = u_res.json()
             provider_uid = str(u_info.get("id", ""))
             full_name = str(u_info.get("name") or u_info.get("login") or "Learner").strip()
             e_res = httpx.get("https://api.github.com/user/emails", headers=hdr, timeout=12.0)
             if e_res.status_code == 200 and isinstance(e_res.json(), list):
                 emails = e_res.json()
-                primary = next((e for e in emails if e.get("primary") and e.get("verified")), None)
-                fallback = next((e for e in emails if e.get("verified")), None)
-                chosen = primary or fallback
-                if chosen:
-                    email = str(chosen.get("email", "")).strip().lower()
+                primary = next((e for e in emails if e.get("primary") is True and e.get("verified") is True), None)
+                if primary:
+                    email = str(primary.get("email", "")).strip().lower()
                     email_verified = True
     except Exception:
-        return RedirectResponse(url=f"{base}/auth?oauth_error=provider_unreachable", status_code=302)
+        return _oauth_error_redirect(base, "provider_unreachable")
 
     if not provider_uid or not email or not email_verified:
-        return RedirectResponse(url=f"{base}/auth?oauth_error=unverified_email", status_code=302)
+        return _oauth_error_redirect(base, "unverified_email")
 
     link = (
         db.query(OAuthAccount)
@@ -586,20 +724,31 @@ def oauth_callback(
     user: Optional[User] = None
     if link:
         user = db.query(User).filter(User.id == link.user_id).first()
+        # SEC-02: Never allow OAuth sign-in for administrator accounts (must use /admin/login + MFA)
+        if user and user.role == "admin":
+            record_admin_audit(db, actor=user, action="admin.login_blocked_oauth", target_type="auth", outcome="denied")
+            db.commit()
+            return _oauth_error_redirect(base, "admin_must_use_admin_login")
     if not user:
-        user = db.query(User).filter(User.email == email).first()
-        if not user:
-            # Create standard student account with high-entropy random password (OAuth-only login unless reset)
-            user = User(
-                email=email,
-                full_name=full_name[:120] or "Learner",
-                password_hash=hash_password(secrets.token_urlsafe(32)[:64]),
-                role="student",
-                learner_level="beginner",
-                last_active_at=datetime.now(timezone.utc),
-            )
-            db.add(user)
-            db.flush()
+        existing_user = db.query(User).filter(User.email == email).first()
+        if existing_user:
+            # SEC-02: Block silent account linking to existing admin or password-based local accounts
+            if existing_user.role == "admin":
+                record_admin_audit(db, actor=existing_user, action="admin.oauth_autolink_blocked", target_type="auth", outcome="denied")
+                db.commit()
+                return _oauth_error_redirect(base, "admin_must_use_admin_login")
+            return _oauth_error_redirect(base, "account_exists_use_password")
+        # Create standard student account with high-entropy random password (OAuth-only login unless reset)
+        user = User(
+            email=email,
+            full_name=full_name[:120] or "Learner",
+            password_hash=hash_password(secrets.token_urlsafe(32)[:64]),
+            role="student",
+            learner_level="beginner",
+            last_active_at=datetime.now(timezone.utc),
+        )
+        db.add(user)
+        db.flush()
         db.add(
             OAuthAccount(
                 user_id=user.id,
@@ -612,17 +761,20 @@ def oauth_callback(
 
     if getattr(user, "account_status", "active") != "active":
         db.rollback()
-        return RedirectResponse(url=f"{base}/auth?oauth_error=account_suspended", status_code=302)
+        return _oauth_error_redirect(base, "account_suspended")
 
     user.last_active_at = datetime.now(timezone.utc)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return _oauth_error_redirect(base, "oauth_link_conflict")
     db.refresh(user)
 
     token, _, _ = create_access_token(user.id, user.email, user.token_version or 0)
     redirect = RedirectResponse(url=f"{base}/dashboard", status_code=302)
     _set_auth_cookie(redirect, token)
-    redirect.delete_cookie(key=_OAUTH_COOKIE_NAME, path="/", samesite="lax", httponly=True, secure=_cookie_secure())
-    return redirect
+    return _clear_oauth_cookie(redirect)
 
 
 @router.post("/logout")

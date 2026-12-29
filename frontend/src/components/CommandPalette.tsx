@@ -140,10 +140,11 @@ export default function CommandPalette({
           <input
             ref={inputRef}
             type="text"
+            aria-label="Search modules, algorithms, labs, and tools"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to a module, algorithm, lab, or tool..."
-            className="w-full bg-transparent text-sm text-ink placeholder:text-ink-subtle focus:outline-none"
+            className="w-full rounded bg-transparent text-sm text-ink placeholder:text-ink-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
           />
           <kbd className="rounded border border-line bg-subtle px-1.5 py-0.5 font-mono text-[10px] text-ink-subtle">
             ESC

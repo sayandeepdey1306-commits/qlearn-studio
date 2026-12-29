@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     direct_database_url: str = (
         os.getenv("DIRECT_DATABASE_URL")
         or os.getenv("DATABASE_URL_UNPOOLED")
+        or os.getenv("POSTGRES_URL_NON_POOLING")
         or ""
     )
     auto_create_tables: bool = os.getenv("AUTO_CREATE_TABLES", "false").lower() == "true"
@@ -44,6 +45,7 @@ class Settings(BaseSettings):
     # Auth / Security
     jwt_secret_key: str = os.getenv("JWT_SECRET_KEY", _DEFAULT_DEV_SECRET)
     passport_signing_secret: str = os.getenv("PASSPORT_SIGNING_SECRET", "")
+    totp_encryption_key: str = os.getenv("TOTP_ENCRYPTION_KEY", "")
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = int(os.getenv("JWT_EXPIRE_MINUTES", "1440"))
     auth_cookie_name: str = "qlearn_session"
@@ -149,6 +151,14 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "Non-development environment must not use wildcard '*' in CORS_ORIGINS with credentials enabled."
                 )
+            if self.smtp_host.strip() and not self.smtp_use_tls:
+                raise ValueError("Non-development environment requires SMTP_USE_TLS=true when SMTP_HOST is set.")
+            if self.oauth_redirect_base_url.strip() and not self.oauth_redirect_base_url.strip().lower().startswith("https://"):
+                raise ValueError("Non-development environment requires HTTPS for OAUTH_REDIRECT_BASE_URL.")
+            if any(not o.lower().startswith("https://") for o in origins):
+                raise ValueError("Non-development environment requires HTTPS origins in CORS_ORIGINS.")
+            if self.admin_bootstrap_password and len(self.admin_bootstrap_password.encode("utf-8")) > 72:
+                raise ValueError("ADMIN_BOOTSTRAP_PASSWORD must not exceed 72 UTF-8 bytes.")
         return self
 
 

@@ -127,7 +127,11 @@ export interface UserProfile {
   full_name: string;
   role: string;
   learner_level: "beginner" | "intermediate" | "advanced";
+  account_status?: string;
+  faculty_verified?: boolean;
+  totp_enabled?: boolean;
   public_passport_enabled?: boolean;
+  last_active_at?: string | null;
   created_at?: string | null;
 }
 
@@ -391,11 +395,7 @@ export interface ResearchReference {
 
 export interface ReferencesPayload {
   project: string;
-  problem_statement_id: string;
   theme: string;
   category: string;
-  team_id: string;
-  team_name: string;
-  team_members: { name: string; role: string }[];
   references: ResearchReference[];
 }

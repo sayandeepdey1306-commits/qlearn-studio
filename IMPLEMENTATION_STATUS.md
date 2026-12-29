@@ -1,94 +1,82 @@
-# QLearn AI — Master Transformation Checkpoint (`IMPLEMENTATION_STATUS.md`)
+# QLearn AI — Master Transformation & Final Audit Checkpoint (`IMPLEMENTATION_STATUS.md`)
 
-**Date:** 2026-12-29  
+**Updated:** 2026-12-29T18:45Z  
 **Development Branch:** `feat/v2-master-transformation` (branched from `d141d1f9cb6ac05ae5ab7f9a061b4b519f9e00ac`)  
-**Live Production (UNCHANGED / PROTECTED):**
-- Frontend: `https://qlearn-ai-web.vercel.app/` (`dpl_H6niHppsPqF4y9yhgpuTrJx1rYJT`, commit `d141d1f`)
-- Backend: `https://qlearn-ai-backend.vercel.app` (`dpl_ECySQnEyM82u7QzFstvsc5pHgM8s`, commit `d141d1f`)
-- Database: Neon Serverless PostgreSQL (`neon-cyclamen-button`, `iad1`, TLS required)
+**Final Audit Classification:** **STATUS 3 — FUNCTIONALLY PARTIAL (Production Still on v1 `d141d1f`; v2 Codebase Hardened & Locally Verified, Blocked on Neon `0004` Migration + External OAuth/Email/Admin Env Vars)**  
+**Live Production (UNCHANGED / PROTECTED — ZERO DOWNTIME):**
+- Frontend: `https://qlearn-ai-web.vercel.app/` (`dpl_H6niHppsPqF4y9yhgpuTrJx1rYJT`, commit `d141d1f`, rollback candidates `dpl_BV9NkL1J8bu6VmoHnBaUibuynfVd` & `dpl_43tK9pv1XqQ3kibkhdf5bNfxHpjq`)
+- Backend: `https://qlearn-ai-backend.vercel.app` (`dpl_ECySQnEyM82u7QzFstvsc5pHgM8s`, commit `d141d1f`, rollback candidates `dpl_34sSbEoTc7sKmEuKaFYvQU783mAq` & `dpl_368X3FH2CihE5Dg5HeZYFCFYtuGG`)
+- Database: Neon Serverless PostgreSQL (`neon-cyclamen-button`, `iad1`, TLS required, currently at schema `0003` / v1)
+- Vercel Preview Deployments (auto-built from `feat/v2-master-transformation` `de1e723`, SSO-gated `HTTP 302`): Frontend `dpl_EDBRMecFb66S8K8M934JfruuR78Q`, Backend `dpl_aWEoa31whDkrTk7c92HmRcS9wZHH` (will rebuild on new push!)
 
-> **Zero-Downtime Status:** All v2 work is isolated on `feat/v2-master-transformation`. Live production (`main`) has NOT been overwritten or taken offline.
-
----
-
-## 1. Multi-Agent Execution Record
-
-| Agent Role | Session / Subagent ID | Method | Status | Key Deliverable |
-|---|---|---|---|---|
-| AGENT 0 — Lead Orchestrator | Current session | Direct engineering & integration | Active | Branch isolation, backend v2, frontend white/maroon/yellow transformation, build & QA |
-| AGENT 2 — Reference Feature-Parity Explorer | `b76c374f-d6c3-4377-a15c-2f47a415c709` | `browser` (`flash`) | Completed | Exhaustive inventory of `quantum-labs-one.vercel.app` (16 domains, 26 algos, 9 animations, 39 notes/quizzes, Lab, Code, QT) |
-| AGENT 1/5/6 — Backend, Security & DB Auditor | `d55551bd-7c37-4466-a536-87c5a90905da` | `research` | Completed | Audited 39 endpoints, Alembic `0001`–`0003`, security gaps, demo seeds, local SQLite artifacts |
-| AGENT 3/8 — Frontend Design, Icons & Links Auditor | `4c057d04-c027-478d-a2f2-f3b1fffbee7b` | `research` | Completed | Cataloged 18 routes, 23 `lucide-react` files, 3 `three` files, 37 em dashes, Print/Export controls, SEO/legal gaps |
+> **Zero-Downtime Status:** `feat/v2-master-transformation` has NOT been merged into `main`. Live production remains online and untouched (`HTTP 200` on `/` and `/health`).
 
 ---
 
-## 2. Database Migration & Expand-Only Strategy
+## 1. Independent Final Audit Team (Fresh Subagent Sessions)
 
-- **Existing chain:** `0001_initial_schema` → `0002_reconcile_indexes_and_ttl` → `0003_add_public_passport_flag`
-- **New revision:** `backend/alembic/versions/0004_v2_master_schema.py`
-  - Expand-only `users` columns: `account_status`, `last_active_at` (indexed), `faculty_verified`, `faculty_flagged`, `token_version`, `totp_secret`, `totp_enabled`.
-  - New tables: `oauth_accounts`, `password_reset_tokens`, `support_tickets`, `platform_requests`, `request_history`, `announcements`, `admin_audit_logs`, `analytics_events`.
-  - `backend/alembic/env.py` updated to prefer `DIRECT_DATABASE_URL` / `DATABASE_URL_UNPOOLED` for Neon DDL.
-  - Tested on SQLite: **`upgrade head` (0) → `downgrade 0003` (0) → `upgrade head` (0)**.
-  - **Before production release on Neon:** run `alembic upgrade head` against Neon unpooled URL (or `AUTO_CREATE_TABLES=true` creates new tables; existing `users` table **MUST** receive `ALTER TABLE` columns via Alembic `0004_v2_master_schema.py` before switching production traffic!).
-
----
-
-## 3. Requirement Ledger & Traceability
-
-| ID | Requirement | Status | Files / Evidence |
+| Audit Role | Subagent ID | Method | Scope |
 |---|---|---|---|
-| A | Global footer with copyright, Privacy Policy, Terms & Conditions, Support | IMPLEMENTED | `frontend/src/components/Footer.tsx`, `Navbar.tsx` |
-| B | Faculty view correction (remove fake/placeholder display names, flag duplicates, empty state) | IMPLEMENTED | `backend/app/api/v1/admin_routes.py` (`/admin/faculty`), `frontend/src/app/admin/page.tsx`, `instructor/page.tsx` (removed dev cred note); `backend/app/api/v1/learning_routes.py` removed hardcoded `TEAM_MEMBERS` & `SIH26140` |
-| C | Typography & readability (replace prohibited fonts with Lora + Source Sans 3 + IBM Plex Mono) | IMPLEMENTED | `layout.tsx`, `globals.css`, `tailwind.config.ts` (`Inter`/`Geist`/`Space Grotesk` = `0`) |
-| D | Real Support feature + remove emoji icons from Support button | IMPLEMENTED | `community_routes.py` (`POST /support`), `admin_routes.py` (`/admin/support`), `frontend/src/app/support/page.tsx`, `Navbar.tsx` (zero emojis) |
-| E | Password recovery (never show OTP on screen, single-use hashed code, 15m expiry, 5-attempt cap, global session revocation) | IMPLEMENTED (EMAIL DELIVERY BLOCKED ON USER ENV) | `auth.py` (`/forgot-password`, `/reset-password`), `core/email.py`, `/forgot-password`, `/reset-password`; tested via `test_v2_master_features.py` (returns HTTP `503` without `RESEND_API_KEY`/`SMTP_HOST`, never leaks code) |
-| F | Request Management in Admin Panel (view, search, filter, sort, details, status workflow, notes, history) | IMPLEMENTED | `community_routes.py` (`POST /requests`), `admin_routes.py` (`/admin/requests*`), `/requests`, `/admin` |
-| G | Activity status for users & faculty (throttled heartbeat, online/recently_active/offline, registration & activity summary) | IMPLEMENTED | `auth.py` (`POST /heartbeat`), `ActivityHeartbeat.tsx` (120s interval when visible), `admin_routes.py` (`/admin/users`, `/admin/faculty`) |
-| H | Neon PostgreSQL integration & pooling/SSL hardening | IMPLEMENTED & LIVE ON `main` | `database.py` (`connect_timeout=10`, serverless `pool_size=1, max_overflow=0`, `sslmode=require`), `alembic/env.py` (`DIRECT_DATABASE_URL`) |
-| I | Admin panel cybersecurity (separate `/admin/login`, `role == "admin"`, TOTP MFA, audit trail, rate limiting, `Cache-Control: no-store`, CSRF origin fail-closed in prod) | IMPLEMENTED | `security.py`, `audit.py`, `auth.py` (`/admin/login`, `/admin/mfa/*`), `admin_routes.py`, `/admin/login`, `/admin` |
-| J | Mobile & responsive across all pages | IN QA | Verified pending local browser run on `feat/v2-master-transformation` |
-| K | Remove user-facing Print & Export controls (preserve backend operational backup) | IMPLEMENTED | Removed: (1) `Print / Save PDF` button in `passport/[userId]/page.tsx`; (2) `Export Cohort CSV` button in `instructor/page.tsx`; (3) `Export` IR button in `circuit-lab/page.tsx` (`Import` retained) |
-| L | Announcements (real DB-backed CRUD, draft/publish/unpublish/schedule/expire, accessible marquee, hidden when empty) | IMPLEMENTED | `community_routes.py` (`GET /announcements`), `admin_routes.py` (`/admin/announcements*`), `AnnouncementBar.tsx`, `/admin` |
-| M | Standalone Privacy Policy & Terms & Conditions (footer only, removed from dashboard/sidebar nav) | IMPLEMENTED | `privacy/page.tsx`, `terms/page.tsx`, `Footer.tsx`, `Navbar.tsx` |
-| N | Google & GitHub OAuth 2.0 PKCE + separate Admin login | IMPLEMENTED (OAUTH BLOCKED ON USER ENV) | `auth.py` (`/oauth/providers`, `/oauth/{provider}/start`, `/oauth/{provider}/callback`), `auth/page.tsx`; returns HTTP `503` cleanly when env credentials unset (never simulated) |
-| O | HTTPS/headers, Cookie consent, SEO metadata, OG image, favicon, sitemap, robots.txt, alt text, 404, broken links, validation, bot honeypot, consent-gated analytics, clear CTAs | IMPLEMENTED | `next.config.mjs`, `CookieConsent.tsx`, `layout.tsx`, `public/og-image.png`, `public/icon.svg`, `public/favicon.ico`, `sitemap.ts`, `robots.ts`, `not-found.tsx`, honeypot fields on forms, `POST /analytics/event` |
-| P | Ambiguous booking instruction | INTENTIONALLY NOT IMPLEMENTED | Backend & frontend audits confirmed zero booking routes/models exist; did not invent an unrequested booking system |
-| DS | White, Maroon (`#7a1c2b`), Restrained Light Yellow (`#f7eac0`); no Lucide, no emojis, no liquid glass, no Three.js/orbs/sparkles/dot-grid/rainbow/3-card row/em dashes | IMPLEMENTED | `Icons.tsx`, `globals.css`, `tailwind.config.ts`, uninstalled `lucide-react`/`three`/`@types/three`, deleted `QuantumBackdrop.tsx`/`CoreQuantumPillars.tsx`, compliance scan = `0` hits across all prohibited tokens |
+| Audit Agent 2 — Reference Parity & Live Prod | `f7fb25c6-e8ff-4e4a-8738-2c24f205be5f` | `browser` (`flash`) | Revisited `quantum-labs-one.vercel.app` (26 functions) & read-only live `qlearn-ai-web.vercel.app` |
+| Audit Agent 5 — Security, Auth & API | `ded5b092-f4b7-4609-a96a-77ba22f10980` | `research` | Fresh code audit -> found **SEC-01 (P0)** through **SEC-25 (P3)** |
+| Audit Agent 6 & 8 — Quantum Science & DB | `14c2c55e-e5b0-4efe-89b8-bcd0d9d302e1` | `research` | Independent gate/algo/noise/AST checks -> **P2-Q1, P3-Q1–Q3** & **P1-D1/D2, P2-D1–D4, P3-D1–D5** |
+| Audit Agent 1/3/4/7/9 — Frontend, SEO & A11y | `988bc709-ba28-4d02-b31e-25b8e0d3a379` | `research` | Full scan + WCAG ratios -> **F-01** through **F-16** |
+| Audit Agent 7 & 10 — Pre-Release Local QA | `5d404a81-6f70-477a-9ac6-0ce1b556f60b` | `browser` (`flash`) | End-to-end QA on isolated `:3098` -> `:8098` v2.0.0 (`8/8 PASS`, `0` console/hydration errors) |
 
 ---
 
-## 4. Reference Parity Summary (`quantum-labs-one.vercel.app`)
+## 2. Remediated Defects Summary (on `feat/v2-master-transformation`)
 
-- **Matched & Working:** Home previews & interactive Bloch sphere, QT Tutor / Learn (`/learn` 11 modules + checks), Study Notes (`/materials` 39 sheets), Animations (9 interactives), Circuit Lab (1–8q, 12 gates, undo/redo, noise lab, step scrubber, challenges, offline `<=4q` fallback), Code Lab (safe AST Qiskit parser), Quizzes & Challenges (backend-graded).
-- **Known Scope Differences (Documented Transparently):**
-  - Reference lists `26` algorithm slugs (25 circuit-backed + 1 photonic); QLearn AI currently ships `6` live Aer-executable algorithms + `11` reference algorithm guides across `16` domains (`17` total cataloged).
-  - Reference lists `39` PDF-linked quizzes (`390` MCQs); QLearn AI ships `3` backend-persisted graded quizzes + `4` statevector-verified circuit challenges (`13` graded MCQs + `4` circuits) and `39` native HTML study notes (fixing reference's blank mobile PDF iframes).
-  - Reference Auth/Sim backends run on sleeping Render free tier (cold-start hangs observed); QLearn AI runs on Vercel Fluid Compute + Neon Postgres with fast warm responses.
-
----
-
-## 5. External Blockers Requiring User Env Variables (Production)
-
-1. **Google OAuth:** Set on `qlearn-ai-backend`: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OAUTH_REDIRECT_BASE_URL=https://qlearn-ai-web.vercel.app`. Authorized callback URL: `https://qlearn-ai-web.vercel.app/api/v1/auth/oauth/google/callback`.
-2. **GitHub OAuth:** Set on `qlearn-ai-backend`: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `OAUTH_REDIRECT_BASE_URL=https://qlearn-ai-web.vercel.app`. Authorized callback URL: `https://qlearn-ai-web.vercel.app/api/v1/auth/oauth/github/callback`.
-3. **Password Recovery Email Delivery:** Set either `RESEND_API_KEY` + `RESEND_FROM_EMAIL` OR `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`.
-4. **Initial Administrator Bootstrap:** Set `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` (>= 12 chars, sensitive) on `qlearn-ai-backend` to seed the first `admin` account safely (no hardcoded credentials exist).
-5. **Neon Production Schema Migration:** Run `alembic upgrade head` against Neon `DATABASE_URL_UNPOOLED` before merging `feat/v2-master-transformation` into `main` so `users` receives the 7 expand-only columns (`account_status`, `last_active_at`, `faculty_verified`, `faculty_flagged`, `token_version`, `totp_secret`, `totp_enabled`).
+- **P0 — SEC-01:** Standard `POST /api/v1/auth/login` now rejects `role == "admin"` with generic `401` and logs `admin.login_blocked_standard_endpoint`.
+- **P1 — SEC-02 / SEC-03 / SEC-04 / SEC-05:**
+  - OAuth refuses admin accounts and silent auto-linking to existing password accounts; strict `email_verified is True`; GitHub primary+verified only; HTTP-200 token error check (`SEC-20`); single-use server-side `jti` state consumption in `RevokedToken` and cookie cleanup on all exit paths.
+  - TOTP MFA adds `totp_last_used_step` replay protection, `totp_pending_secret` (keeps active MFA intact until verified), pure-stdlib Encrypt-then-MAC (`enc:v1:...`) at rest, password (+ current TOTP if enabled) re-auth on `/mfa/setup`, and `sensitive` (10/min) rate bucket.
+- **P1 — P1-D1 / P1-D2:** Guarded `AUTO_CREATE_TABLES` against running `create_all()` on older Alembic DBs (`alembic_version != 0004_v2_master_schema`); Neon `-pooler` hosts use `NullPool`, Vercel direct uses `pool_size=2, max_overflow=3`, `pool_recycle=240` always, `::1` & `POSTGRES_URL_NON_POOLING` supported.
+- **P1 — F-01 / F-02 / F-03 / F-04 / F-05:**
+  - `/admin` rebuilt with `runMutation` `try/catch` error banners on all actions, role dropdown (`student`/`instructor`/`admin`), assign-admin selector, inline Edit Announcement + `scheduled_for`/`expires_at` `<input type="datetime-local">`, Support status filter + internal notes editor, debounced search, Sign Out button, MFA re-auth form, and labels on all controls (`F-08`).
+  - Added `22` thin server `layout.tsx` metadata wrappers + `page.tsx`/`offline/page.tsx` metadata (**26/26** routes covered) + all 11 `/learn/[slug]` URLs in `sitemap.ts` with stable `lastModified`.
+  - Fixed `auth/page.tsx` & `api.ts` `website` honeypot pass-through (`SEC-14`).
+- **P2 / P3 Fixes:**
+  - **Quantum:** Fixed QFT starter circuit little-endian order (`QFT_FIDELITY = 1.0` vs Qiskit `QFTGate(2)`), `superdense-coding` bit-order note, `hamiltonian-simulation` `0.5` coefficient, `offlineSim.ts` shot/`measurements` guards.
+  - **Backend:** `forgot-password` 60s resend cooldown + uniform `200` on delivery exception, atomic SQL `UPDATE` attempt cap on `reset-password`, `_require_instructor` checking `faculty_verified and not faculty_flagged`, uniform `401` on `/admin/login`, `assigned_admin_id` existence/admin check, `Cache-Control: no-store` on `/circuits`/`/simulations`/`/mentor/`, strict analytics property allowlist, `last-admin` demotion/suspension block, N+1 removal in `admin_list_users`, `_parse_iso` UTC normalization, `scheduled` announcement SQL & validation fixes, `recently_active` disjoint from `online_now`, `sa.false()` in `models.py`, whitespace-only password rejection, `requirements-dev.txt` split (removed unused `python-multipart` & moved `pytest`).
+  - **Frontend:** Removed dead `handleExportCsv`/`exporting`/`Download`/`clearAuth`/`getInstructorExportCsvUrl`/`handleExportIR`/`Printer`/`HeroBlochWidget.tsx`, fixed `passport` `404` & `"Verified match"`/`"Digest mismatch"` copy, removed hidden emerald `drop-shadow` glow in `BlochSphere3D.tsx`, raised SC 1.4.11 borders/Bloch contrast to `3.52:1–4.21:1`, fixed focus rings & token colors in `CommandPalette.tsx`/`code-lab/page.tsx`, fixed `Navbar.tsx` collapsed aria/title/empty-name guards, bumped `sw.js` to `qlearn-static-v4` (removed comment em dash), clarified `manifest.json`, fixed `docker-compose.yml` + `frontend/Dockerfile` `BACKEND_INTERNAL_URL` build arg.
 
 ---
 
-## 6. Verified QA Results on `feat/v2-master-transformation`
-- **Alembic `0004_v2_master_schema.py`:** `upgrade head` (`0`) → `downgrade 0003` (`0`) → `upgrade head` (`0`)
-- **Backend `pytest -q`:** **`271 passed, 1 warning in 23.69s`** (includes new `tests/test_v2_master_features.py` covering RBAC, MFA, support, requests + history, announcements scheduling/expiry, password recovery anti-enumeration + token_version revocation, OAuth 503 guards, passport digest fix, clean `/meta/references`, heartbeat, consent-gated analytics)
-- **Frontend `npm test`:** **`8 passed, 0 failed`**
-- **Frontend `next build` (`same-origin`):** **exit `0`**, **`28/28` static pages**, `/` First Load JS reduced from `255 kB` → **`104 kB`**
-- **Compliance scan (`frontend/src`):** `lucide-react=0`, `three=0`, `backdrop-blur=0`, `cryo-glass=0`, `cryo-grid-bg=0`, `Inter/Geist/Space Grotesk=0`, `window.print=0`, `DEMO_INSTRUCTOR_PASSWORD=0`, `SIH/team/DTU=0`, `em dashes=0`
-- **SEO & isolated Admin API smoke (`:3097` → `:8097`):** `13/13 HTTP 200` (`/sitemap.xml`, `/robots.txt`, `/privacy`, `/terms`, `/support`, `/requests`, `/forgot-password`, `/reset-password`, `/admin/login`, `/og-image.png`, `/icon.svg`, `/favicon.ico`, `/manifest.json`), `/nonexistent-check-404` → `HTTP 404`, `/api/v1/auth/forgot-password` → `HTTP 503` (zero OTP returned), Admin login + overview + announcement create/list/delete passed
-- **Browser QA (`652eccf9`, Desktop `1440×900` + Mobile `390×844`):** **0** console errors, warm white/maroon/light-yellow system verified, `Lora` + `Source Sans 3` + `IBM Plex Mono` `.woff2` loaded, Cookie Consent persistence verified, Footer legal links verified (removed from sidebar), Support (`7EF89542`) & Request (`D6533BA9`) DB persistence verified, `/circuit-lab` live **Qiskit 2.6.3 / Aer 0.18.4** Bell sim (`31.25 ms`, `Export` removed), `/instructor` dev hint & CSV export removed, mobile `390×844` zero horizontal overflow
+## 3. Verification Evidence (Post-Remediation)
 
-## 7. Next Steps to Release to Production (`main`) Safely (Zero Downtime)
-1. Apply the expand-only `0004_v2_master_schema` migration to **Neon PostgreSQL (`neon-cyclamen-button`)** **BEFORE** merging `feat/v2-master-transformation` into `main` (SQLAlchemy `create_all` does NOT run `ALTER TABLE` on existing `users`!).
-2. Configure optional production env vars on `qlearn-ai-backend`: `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_PASSWORD`, `GOOGLE_CLIENT_ID`/`SECRET`, `GITHUB_CLIENT_ID`/`SECRET`, `OAUTH_REDIRECT_BASE_URL=https://qlearn-ai-web.vercel.app`, and `RESEND_API_KEY`/`RESEND_FROM_EMAIL` (or SMTP vars).
-3. Test Vercel Preview deployment created from `feat/v2-master-transformation`.
-4. Merge `feat/v2-master-transformation` → `main` once Neon migration is confirmed, and verify `https://qlearn-ai-web.vercel.app/health` + smoke checks (keeping `dpl_H6niHppsPqF4y9yhgpuTrJx1rYJT` and `dpl_ECySQnEyM82u7QzFstvsc5pHgM8s` as rollback targets).
+- **Alembic SQLite (`0001 → 0004 → 0003 → 0004`):** PASS (exit `0`).
+- **Alembic PostgreSQL `--sql` (`0003:0004` & `0004:0003`):** PASS (exit `0`, includes `totp_pending_secret` & `totp_last_used_step`).
+- **Backend `pytest -q`:** **`270 passed, 1 warning in 25.23s`** (expanded `test_v2_master_features.py` covering SEC-01/02/03/04/05/07/08/09/11/12/13/14/24, mocked OAuth & email delivery, 10/min `sensitive` rate limit, IST `+05:30` UTC normalization).
+- **Qiskit QFT verification:** `QFT_FIDELITY = 1.0` vs `QFTGate(2)`.
+- **Frontend `npm test`:** **`8/8 passed, 0 failed`**.
+- **Frontend `next build` (`same-origin`):** PASS (exit `0`, `28/28` pages, `/` First Load JS `104 kB`).
+- **Static compliance scan (`frontend/src` + `public`):** `0` hits across all 14 checks (`lucide-react`, `three`, `backdrop-blur`, `window.print`, `handleExport`, `emerald_glow`, `SIH26140`, `Backpropagators`, `em_dash`, `OK VERIFIED MATCH`, `No MISMATCH`, `text-red-200`, `DEMO_INSTRUCTOR_PASSWORD`, prohibited fonts).
+- **WCAG SC 1.4.11 contrast:** `line-strong` `3.70:1`, `highlight-line` `3.52:1`, `bloch-stroke` `3.65:1`, `bloch-meridian` `4.21:1` / `3.71:1`.
+- **Isolated Local Browser QA (`5d404a81`, `:3098 → :8098`):** **8/8 PASS**, `0` console/hydration errors (incl. `/nonexistent-audit-404`), AnnouncementBar live publish/edit/delete cycle verified on `/`, Tablet `768×1024` & Mobile `390×844` zero horizontal overflow.
+
+---
+
+## 4. Reference Parity Breakdown (Live Production v1 vs Branch v2)
+
+- **Reference functions inventoried (`quantum-labs-one.vercel.app`):** **26** (`24` working, `1` hung on `/learn` `/api/simulate`, `1` failing `/me` unauthenticated).
+- **On Live Production (`main` `d141d1f`):**
+  - Appearing implemented: **23 / 26** (`88.5%`) — 20 full, 3 partial (Algorithms 17 vs 26, Quizzes 3 vs 39, detail tabs uninspected).
+  - Independently verified working (read-only): **12 / 26** (`46.2%`).
+- **Known Scope Differences (Both v1 & v2):**
+  - Algorithms: `6` executable Aer + `11` reference guides (`17` total) vs Reference's `26` (`25` circuit + `1` photonic).
+  - Quizzes: `3` backend-graded (`13` MCQs) + `4` circuit challenges vs Reference's `39` PDF-linked (`390` MCQs).
+  - Materials: `39` native HTML study notes (replaces Reference's PDF iframes).
+
+---
+
+## 5. Remaining Blockers & Exact Production Release Sequence
+
+1. **Apply Alembic `0004_v2_master_schema` to Neon PostgreSQL (`neon-cyclamen-button`) BEFORE merging to `main`** (run `alembic upgrade head` against `DATABASE_URL_UNPOOLED` — `AUTO_CREATE_TABLES` now safely refuses to partially create tables behind `0004`).
+2. **Set user-provided env vars on `qlearn-ai-backend`:**
+   - `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_PASSWORD` (12–72 UTF-8 bytes)
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `OAUTH_REDIRECT_BASE_URL=https://qlearn-ai-web.vercel.app`
+   - `RESEND_API_KEY` + `RESEND_FROM_EMAIL` (or `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`)
+   - Recommended: `ADMIN_MFA_REQUIRED=true`, `PASSPORT_SIGNING_SECRET`, `TOTP_ENCRYPTION_KEY`, `TRUSTED_PROXY_HEADERS=true` (verify ingress).
+3. **Optional Follow-Ups (Not Blockers):** Shared distributed rate-limit store (Upstash Redis) for serverless multi-instance limits; automated React/Playwright E2E tests in CI; reconcile legacy nullability/unique-index drift (`P3-D1/D2`); reset Neon test signups via Neon SQL Console (`DELETE FROM users; DELETE FROM revoked_tokens;`) if desired; rotate/review local gitignored `.db` files.
+4. **Release:** Merge `feat/v2-master-transformation` → `main` only after step 1 completes, verify `https://qlearn-ai-web.vercel.app/health` and key routes, keeping `dpl_H6niHppsPqF4y9yhgpuTrJx1rYJT` and `dpl_ECySQnEyM82u7QzFstvsc5pHgM8s` as rollback targets.

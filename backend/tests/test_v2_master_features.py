@@ -1,9 +1,7 @@
-"""Tests for v2 master transformation backend features: RBAC admin, support, requests, announcements, recovery, OAuth, MFA, heartbeat."""
+"""Tests for v2 master transformation backend features: RBAC admin, MFA replay/encryption, OAuth PKCE, recovery, support, requests, announcements, heartbeat."""
 
 from datetime import datetime, timedelta, timezone
-import hmac
-import hashlib
-import os
+from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -14,10 +12,9 @@ from app.core.database import Base, get_db
 from app.core.security import _totp_at, hash_password, hash_secret_code
 from app.main import create_app, reset_rate_limiter
 from app.models.models import (
-    AdminAuditLog,
+    AnalyticsEvent,
     Announcement,
     PasswordResetToken,
-    PlatformRequest,
     SupportTicket,
     User,
 )
@@ -43,7 +40,15 @@ def _make_client(tmp_path):
     return TestClient(app), SessionLocal
 
 
-def _create_user(SessionLocal, email: str, role: str = "student", name: str = "Test User", password: str = "StrongPass123!"):
+def _create_user(
+    SessionLocal,
+    email: str,
+    role: str = "student",
+    name: str = "Test User",
+    password: str = "StrongPass123!",
+    faculty_verified: bool = False,
+    account_status: str = "active",
+):
     db = SessionLocal()
     try:
         u = User(
@@ -52,7 +57,8 @@ def _create_user(SessionLocal, email: str, role: str = "student", name: str = "T
             password_hash=hash_password(password),
             role=role,
             learner_level="beginner",
-            account_status="active",
+            account_status=account_status,
+            faculty_verified=faculty_verified,
         )
         db.add(u)
         db.commit()
@@ -62,10 +68,29 @@ def _create_user(SessionLocal, email: str, role: str = "student", name: str = "T
         db.close()
 
 
-def test_support_and_requests_lifecycle_with_honeypot(tmp_path):
+def test_support_and_requests_lifecycle_with_honeypot_and_admin_isolation(tmp_path):
     client, SessionLocal = _make_client(tmp_path)
 
-    # Honeypot bot drop (must not persist row)
+    # Registration honeypot rejected
+    reg_bot = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "botreg@example.com",
+            "full_name": "Spam Bot",
+            "password": "StrongPass123!",
+            "learner_level": "beginner",
+            "website": "https://spam.invalid",
+        },
+    )
+    assert reg_bot.status_code == 400
+
+    # Whitespace-only password rejected
+    assert client.post(
+        "/api/v1/auth/register",
+        json={"email": "ws@example.com", "full_name": "Space User", "password": "          ", "learner_level": "beginner"},
+    ).status_code == 422
+
+    # Honeypot bot drop on support (must not persist row)
     bot_res = client.post(
         "/api/v1/support",
         json={
@@ -81,7 +106,7 @@ def test_support_and_requests_lifecycle_with_honeypot(tmp_path):
     assert db.query(SupportTicket).count() == 0
     db.close()
 
-    # Real support ticket
+    # Real support ticket & platform request
     res = client.post(
         "/api/v1/support",
         json={
@@ -95,7 +120,6 @@ def test_support_and_requests_lifecycle_with_honeypot(tmp_path):
     assert res.status_code == 201
     ticket_id = res.json()["ticket_id"]
 
-    # Real platform request
     rres = client.post(
         "/api/v1/requests",
         json={
@@ -110,129 +134,164 @@ def test_support_and_requests_lifecycle_with_honeypot(tmp_path):
     assert rres.status_code == 201
     req_id = rres.json()["request_id"]
 
-    # Student cannot access admin endpoints
+    # Student cannot access admin endpoints (or /admin/login — uniform 401)
     _create_user(SessionLocal, "student@example.edu", role="student")
     s_login = client.post("/api/v1/auth/login", json={"email": "student@example.edu", "password": "StrongPass123!"})
     s_tok = s_login.json()["access_token"]
     assert client.get("/api/v1/admin/overview", headers={"Authorization": f"Bearer {s_tok}"}).status_code == 403
     assert client.get("/api/v1/admin/requests", headers={"Authorization": f"Bearer {s_tok}"}).status_code == 403
-    assert client.post("/api/v1/auth/admin/login", json={"email": "student@example.edu", "password": "StrongPass123!"}).status_code == 403
+    assert client.post("/api/v1/auth/admin/login", json={"email": "student@example.edu", "password": "StrongPass123!"}).status_code == 401
 
-    # Instructor also cannot access admin endpoints
-    _create_user(SessionLocal, "inst@example.edu", role="instructor", name="Same Name")
-    _create_user(SessionLocal, "inst2@example.edu", role="instructor", name="Same Name")
+    # Unverified instructors cannot access admin OR instructor console (SEC-09)
+    _create_user(SessionLocal, "inst@example.edu", role="instructor", name="Same  Name", faculty_verified=False)
+    _create_user(SessionLocal, "inst2@example.edu", role="instructor", name="same name", faculty_verified=True)
     i_login = client.post("/api/v1/auth/login", json={"email": "inst@example.edu", "password": "StrongPass123!"})
     i_tok = i_login.json()["access_token"]
     assert client.get("/api/v1/admin/overview", headers={"Authorization": f"Bearer {i_tok}"}).status_code == 403
+    assert client.get("/api/v1/instructor/analytics", headers={"Authorization": f"Bearer {i_tok}"}).status_code == 403
 
-    # Admin login + MFA setup/enable + re-login
-    _create_user(SessionLocal, "owner-admin@example.edu", role="admin", name="Site Admin")
+    # SEC-01: Standard /auth/login MUST reject role == "admin"
+    admin_id = _create_user(SessionLocal, "owner-admin@example.edu", role="admin", name="Site Admin")
+    client.cookies.clear()
+    std_admin_res = client.post("/api/v1/auth/login", json={"email": "owner-admin@example.edu", "password": "StrongPass123!"})
+    assert std_admin_res.status_code == 401
+
+    # Admin login via dedicated /admin/login
     a_login = client.post("/api/v1/auth/admin/login", json={"email": "owner-admin@example.edu", "password": "StrongPass123!"})
     assert a_login.status_code == 200
     a_tok = a_login.json()["access_token"]
     a_hdr = {"Authorization": f"Bearer {a_tok}"}
 
-    mfa_setup = client.post("/api/v1/auth/admin/mfa/setup", headers=a_hdr)
+    # SEC-04: MFA setup requires current password
+    assert client.post("/api/v1/auth/admin/mfa/setup", headers=a_hdr, json={"current_password": "WrongPassword!"}).status_code == 401
+    mfa_setup = client.post("/api/v1/auth/admin/mfa/setup", headers=a_hdr, json={"current_password": "StrongPass123!"})
     assert mfa_setup.status_code == 200
     secret = mfa_setup.json()["secret"]
+
+    # Secret stored encrypted in DB (enc:v1:...)
+    db = SessionLocal()
+    adm_row = db.query(User).filter(User.id == admin_id).first()
+    assert adm_row.totp_pending_secret.startswith("enc:v1:")
+    assert secret not in adm_row.totp_pending_secret
+    db.close()
+
     step = int(datetime.now(timezone.utc).timestamp()) // 30
     assert client.post("/api/v1/auth/admin/mfa/enable", headers=a_hdr, json={"totp_code": _totp_at(secret, step)}).status_code == 200
 
-    # Admin login now requires valid TOTP
+    # SEC-03: Admin login requires valid TOTP AND blocks replay of same 30s step!
+    reset_rate_limiter()
     assert client.post("/api/v1/auth/admin/login", json={"email": "owner-admin@example.edu", "password": "StrongPass123!"}).status_code == 401
-    a_login_mfa = client.post(
+    assert client.post(
         "/api/v1/auth/admin/login",
         json={"email": "owner-admin@example.edu", "password": "StrongPass123!", "totp_code": _totp_at(secret, step)},
+    ).status_code == 401
+    # Next counter step (+1 within window=1) succeeds and updates totp_last_used_step
+    a_login_mfa = client.post(
+        "/api/v1/auth/admin/login",
+        json={"email": "owner-admin@example.edu", "password": "StrongPass123!", "totp_code": _totp_at(secret, step + 1)},
     )
     assert a_login_mfa.status_code == 200
 
-    # Overview counts match real rows
+    # SEC-24: Cannot demote/suspend self or invalid assigned_admin_id
+    assert client.patch(f"/api/v1/admin/users/{admin_id}", headers=a_hdr, json={"role": "student"}).status_code == 400
+    assert client.patch(
+        f"/api/v1/admin/requests/{req_id}",
+        headers=a_hdr,
+        json={"assigned_admin_id": "nonexistent-user-id"},
+    ).status_code == 422
+
+    # Valid assignment & status update + history persisted
     ov = client.get("/api/v1/admin/overview", headers=a_hdr)
     assert ov.status_code == 200
     assert ov.json()["counts"]["pending_requests"] == 1
     assert ov.json()["counts"]["open_support_tickets"] == 1
     assert ov.json()["counts"]["faculty_total"] == 2
+    assert ov.json()["counts"]["recently_active"] == 0  # disjoint from online_now
 
-    # Duplicate faculty name flagged for review
+    # Duplicate faculty name flagged even with extra whitespace
     fac = client.get("/api/v1/admin/faculty", headers=a_hdr).json()["faculty"]
     assert all(f["duplicate_name_warning"] for f in fac)
 
-    # Update request status + verify history persisted
     upd = client.patch(
         f"/api/v1/admin/requests/{req_id}",
         headers=a_hdr,
-        json={"status": "approved", "history_note": "Verified department directory.", "internal_notes": "Approved"},
+        json={"status": "approved", "assigned_admin_id": admin_id, "history_note": "Verified.", "internal_notes": "Approved"},
     )
     assert upd.status_code == 200
     detail = client.get(f"/api/v1/admin/requests/{req_id}", headers=a_hdr).json()
     assert detail["request"]["status"] == "approved"
     assert len(detail["history"]) == 2
-    assert detail["history"][-1]["to_status"] == "approved"
-
-    # Update support ticket
     assert client.patch(f"/api/v1/admin/support/{ticket_id}", headers=a_hdr, json={"status": "resolved"}).status_code == 200
 
     # Audit log contains actions without secrets
     logs = client.get("/api/v1/admin/audit-logs", headers=a_hdr).json()["logs"]
-    assert len(logs) >= 4
+    assert len(logs) >= 5
     assert all("StrongPass123!" not in str(l) for l in logs)
 
 
-def test_announcements_scheduling_and_expiry(tmp_path):
+def test_announcements_validation_timezone_and_expiry(tmp_path):
     client, SessionLocal = _make_client(tmp_path)
     _create_user(SessionLocal, "ann-admin@example.edu", role="admin")
     tok = client.post("/api/v1/auth/admin/login", json={"email": "ann-admin@example.edu", "password": "StrongPass123!"}).json()["access_token"]
     hdr = {"Authorization": f"Bearer {tok}"}
 
-    # Starts empty — no fabricated announcements
     assert client.get("/api/v1/announcements").json()["announcements"] == []
 
     now = datetime.now(timezone.utc)
-    # Published active
-    client.post(
+    # Scheduled without scheduled_for rejected (422)
+    assert client.post(
         "/api/v1/admin/announcements",
         headers=hdr,
-        json={"title": "Active Notice", "content": "Real maintenance window complete.", "category": "info", "priority": 2, "status": "published"},
-    )
-    # Draft (hidden)
-    client.post(
-        "/api/v1/admin/announcements",
-        headers=hdr,
-        json={"title": "Draft Notice", "content": "Not yet published.", "category": "info", "priority": 1, "status": "draft"},
-    )
-    # Expired (hidden)
-    client.post(
+        json={"title": "Bad Sched", "content": "Missing schedule timestamp.", "status": "scheduled"},
+    ).status_code == 422
+    # expires_at <= scheduled_for rejected (422)
+    assert client.post(
         "/api/v1/admin/announcements",
         headers=hdr,
         json={
-            "title": "Expired Notice",
-            "content": "Old notice already expired.",
-            "category": "info",
-            "priority": 3,
-            "status": "published",
-            "expires_at": (now - timedelta(hours=1)).isoformat(),
-        },
-    )
-    # Scheduled future (hidden)
-    client.post(
-        "/api/v1/admin/announcements",
-        headers=hdr,
-        json={
-            "title": "Future Notice",
-            "content": "Upcoming release next week.",
-            "category": "release",
-            "priority": 2,
+            "title": "Bad Dates",
+            "content": "Expiry before schedule time.",
             "status": "scheduled",
             "scheduled_for": (now + timedelta(days=2)).isoformat(),
+            "expires_at": (now + timedelta(days=1)).isoformat(),
         },
+    ).status_code == 422
+
+    # Published active + timezone-offset past scheduled (+05:30 converted to UTC!)
+    past_ist = (now - timedelta(minutes=10)).astimezone(timezone(timedelta(hours=5, minutes=30))).isoformat()
+    created = client.post(
+        "/api/v1/admin/announcements",
+        headers=hdr,
+        json={"title": "Active Notice", "content": "Real maintenance complete.", "category": "info", "priority": 2, "status": "published"},
+    )
+    ann_id = created.json()["id"]
+    client.post(
+        "/api/v1/admin/announcements",
+        headers=hdr,
+        json={"title": "IST Past Scheduled", "content": "Due already after UTC norm.", "category": "release", "priority": 1, "status": "scheduled", "scheduled_for": past_ist},
+    )
+    client.post(
+        "/api/v1/admin/announcements",
+        headers=hdr,
+        json={"title": "Draft Notice", "content": "Hidden draft notice.", "status": "draft"},
+    )
+    client.post(
+        "/api/v1/admin/announcements",
+        headers=hdr,
+        json={"title": "Expired Notice", "content": "Expired notice hidden.", "status": "published", "expires_at": (now - timedelta(hours=1)).isoformat()},
     )
 
     pub = client.get("/api/v1/announcements").json()["announcements"]
-    assert len(pub) == 1
-    assert pub[0]["title"] == "Active Notice"
+    titles = {a["title"] for a in pub}
+    assert titles == {"Active Notice", "IST Past Scheduled"}
+
+    # Edit (PATCH) + Delete
+    assert client.patch(f"/api/v1/admin/announcements/{ann_id}", headers=hdr, json={"title": "Edited Notice", "status": "unpublished"}).status_code == 200
+    assert "Active Notice" not in {a["title"] for a in client.get("/api/v1/announcements").json()["announcements"]}
+    assert client.delete(f"/api/v1/admin/announcements/{ann_id}", headers=hdr).status_code == 200
 
 
-def test_password_reset_security_and_session_revocation(tmp_path):
+def test_password_reset_security_cooldown_and_session_revocation(tmp_path):
     client, SessionLocal = _make_client(tmp_path)
     uid = _create_user(SessionLocal, "recover@example.edu", role="student")
 
@@ -241,17 +300,38 @@ def test_password_reset_security_and_session_revocation(tmp_path):
     assert fp.status_code == 503
     assert "code" not in fp.json()
 
-    # Login first to get active session token
+    # With email delivery mocked, returns 200 with zero OTP leak + enforces 60s cooldown
+    sent_codes = []
+    with patch("app.api.v1.auth.send_password_reset_email", side_effect=lambda e, c, expires_minutes=15: sent_codes.append(c) or True), \
+         patch.object(get_settings(), "resend_api_key", "re_test_key"), \
+         patch.object(get_settings(), "resend_from_email", "noreply@example.edu"):
+        r1 = client.post("/api/v1/auth/forgot-password", json={"email": "recover@example.edu"})
+        assert r1.status_code == 200
+        assert len(sent_codes) == 1
+        assert sent_codes[0] not in r1.text
+        # Immediate repeat hit suppressed by 60s per-account cooldown
+        r2 = client.post("/api/v1/auth/forgot-password", json={"email": "recover@example.edu"})
+        assert r2.status_code == 200
+        assert len(sent_codes) == 1
+
     old_tok = client.post("/api/v1/auth/login", json={"email": "recover@example.edu", "password": "StrongPass123!"}).json()["access_token"]
     assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {old_tok}"}).status_code == 200
 
-    # Insert hashed single-use token (simulating email-delivered code)
+    # Wrong code rejected + valid code resets password + revokes old JWT + single-use
+    code = sent_codes[0]
+    assert client.post("/api/v1/auth/reset-password", json={"email": "recover@example.edu", "code": "000000", "new_password": "NewStrongPassword99!"}).status_code == 400
+    assert client.post("/api/v1/auth/reset-password", json={"email": "recover@example.edu", "code": code, "new_password": "NewStrongPassword99!"}).status_code == 200
+    assert client.post("/api/v1/auth/reset-password", json={"email": "recover@example.edu", "code": code, "new_password": "AnotherPassword99!"}).status_code == 400
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {old_tok}"}).status_code == 401
+    assert client.post("/api/v1/auth/login", json={"email": "recover@example.edu", "password": "NewStrongPassword99!"}).status_code == 200
+
+    # 5-attempt lockout check (reset IP rate bucket so we test per-token attempt cap directly)
+    reset_rate_limiter()
     db = SessionLocal()
-    code = "482913"
     db.add(
         PasswordResetToken(
             user_id=uid,
-            code_hash=hash_secret_code(code, purpose="password-reset"),
+            code_hash=hash_secret_code("999888", purpose="password-reset"),
             attempts=0,
             max_attempts=5,
             expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
@@ -259,22 +339,14 @@ def test_password_reset_security_and_session_revocation(tmp_path):
     )
     db.commit()
     db.close()
-
-    # Wrong code rejected
-    assert client.post("/api/v1/auth/reset-password", json={"email": "recover@example.edu", "code": "000000", "new_password": "NewStrongPassword99!"}).status_code == 400
-    # Valid code resets password
-    ok = client.post("/api/v1/auth/reset-password", json={"email": "recover@example.edu", "code": code, "new_password": "NewStrongPassword99!"})
-    assert ok.status_code == 200
-    # Cannot reuse code
-    assert client.post("/api/v1/auth/reset-password", json={"email": "recover@example.edu", "code": code, "new_password": "AnotherPassword99!"}).status_code == 400
-    # Old JWT invalidated via token_version increment
-    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {old_tok}"}).status_code == 401
-    # New password works
-    assert client.post("/api/v1/auth/login", json={"email": "recover@example.edu", "password": "NewStrongPassword99!"}).status_code == 200
+    for _ in range(5):
+        assert client.post("/api/v1/auth/reset-password", json={"email": "recover@example.edu", "code": "111111", "new_password": "ValidPassword123!"}).status_code == 400
+    # Even correct code is now locked out
+    assert client.post("/api/v1/auth/reset-password", json={"email": "recover@example.edu", "code": "999888", "new_password": "ValidPassword123!"}).status_code == 400
 
 
-def test_oauth_providers_and_unconfigured_503(tmp_path):
-    client, _ = _make_client(tmp_path)
+def test_oauth_providers_and_mocked_callback_security(tmp_path):
+    client, SessionLocal = _make_client(tmp_path)
     prov = client.get("/api/v1/auth/oauth/providers")
     assert prov.status_code == 200
     assert prov.json()["google"] is False
@@ -282,8 +354,61 @@ def test_oauth_providers_and_unconfigured_503(tmp_path):
     assert client.get("/api/v1/auth/oauth/google/start", follow_redirects=False).status_code == 503
     assert client.get("/api/v1/auth/oauth/github/start", follow_redirects=False).status_code == 503
 
+    # Configure mock Google OAuth & test state replay, email_verified="false", and local account auto-link block
+    _create_user(SessionLocal, "existing-admin@example.edu", role="admin")
+    _create_user(SessionLocal, "existing-student@example.edu", role="student")
+    with patch.object(get_settings(), "oauth_google_client_id", "g_client"), \
+         patch.object(get_settings(), "oauth_google_client_secret", "g_secret"):
+        # Start flow to get signed state cookie + state nonce
+        start = client.get("/api/v1/auth/oauth/google/start", follow_redirects=False)
+        assert start.status_code == 302
+        from urllib.parse import parse_qs, urlparse
+        state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
+        state_cookie = start.cookies.get("qlearn_oauth_state")
 
-def test_passport_verify_requires_digest_and_clean_references(tmp_path):
+        # 1) String "false" for email_verified must be rejected (and cookie cleared!)
+        tok_ok = MagicMock(status_code=200, json=lambda: {"access_token": "tok"})
+        info_false = MagicMock(status_code=200, json=lambda: {"sub": "g1", "email": "new@example.edu", "email_verified": "false"})
+        with patch("app.api.v1.auth.httpx.post", return_value=tok_ok), patch("app.api.v1.auth.httpx.get", return_value=info_false):
+            cb1 = client.get(f"/api/v1/auth/oauth/google/callback?code=c1&state={state}", follow_redirects=False)
+            assert "oauth_error=unverified_email" in cb1.headers["location"]
+
+        # 2) Replaying the exact same state cookie/jti must be rejected
+        client.cookies.set("qlearn_oauth_state", state_cookie)
+        cb_replay = client.get(f"/api/v1/auth/oauth/google/callback?code=c2&state={state}", follow_redirects=False)
+        assert "oauth_error=state_replayed" in cb_replay.headers["location"]
+
+        # 3) Existing admin email auto-link must be blocked
+        client.cookies.clear()
+        start2 = client.get("/api/v1/auth/oauth/google/start", follow_redirects=False)
+        state2 = parse_qs(urlparse(start2.headers["location"]).query)["state"][0]
+        info_admin = MagicMock(status_code=200, json=lambda: {"sub": "g2", "email": "existing-admin@example.edu", "email_verified": True})
+        with patch("app.api.v1.auth.httpx.post", return_value=tok_ok), patch("app.api.v1.auth.httpx.get", return_value=info_admin):
+            cb_adm = client.get(f"/api/v1/auth/oauth/google/callback?code=c3&state={state2}", follow_redirects=False)
+            assert "oauth_error=admin_must_use_admin_login" in cb_adm.headers["location"]
+
+        # 4) Existing password student auto-link blocked (must sign in with password)
+        client.cookies.clear()
+        start3 = client.get("/api/v1/auth/oauth/google/start", follow_redirects=False)
+        state3 = parse_qs(urlparse(start3.headers["location"]).query)["state"][0]
+        info_stu = MagicMock(status_code=200, json=lambda: {"sub": "g3", "email": "existing-student@example.edu", "email_verified": True})
+        with patch("app.api.v1.auth.httpx.post", return_value=tok_ok), patch("app.api.v1.auth.httpx.get", return_value=info_stu):
+            cb_stu = client.get(f"/api/v1/auth/oauth/google/callback?code=c4&state={state3}", follow_redirects=False)
+            assert "oauth_error=account_exists_use_password" in cb_stu.headers["location"]
+
+        # 5) Fresh verified student happy path creates student + sets session cookie
+        client.cookies.clear()
+        start4 = client.get("/api/v1/auth/oauth/google/start", follow_redirects=False)
+        state4 = parse_qs(urlparse(start4.headers["location"]).query)["state"][0]
+        info_new = MagicMock(status_code=200, json=lambda: {"sub": "g4", "email": "fresh-oauth@example.edu", "name": "Fresh OAuth", "email_verified": True})
+        with patch("app.api.v1.auth.httpx.post", return_value=tok_ok), patch("app.api.v1.auth.httpx.get", return_value=info_new):
+            cb_ok = client.get(f"/api/v1/auth/oauth/google/callback?code=c5&state={state4}", follow_redirects=False)
+            assert cb_ok.status_code == 302
+            assert cb_ok.headers["location"].endswith("/dashboard")
+            assert "qlearn_session" in cb_ok.cookies
+
+
+def test_passport_cache_control_heartbeat_and_analytics_allowlist(tmp_path):
     client, SessionLocal = _make_client(tmp_path)
     refs = client.get("/api/v1/meta/references").json()
     assert "problem_statement_id" not in refs
@@ -292,18 +417,27 @@ def test_passport_verify_requires_digest_and_clean_references(tmp_path):
 
     uid = _create_user(SessionLocal, "pass@example.edu", role="student")
     tok = client.post("/api/v1/auth/login", json={"email": "pass@example.edu", "password": "StrongPass123!"}).json()["access_token"]
-    # Missing digest returns 400 instead of leaking valid digest
-    assert client.get(f"/api/v1/passport/{uid}/verify", headers={"Authorization": f"Bearer {tok}"}).status_code == 400
-    # Unauthenticated private passport returns 404 (prevents 403/404 enumeration)
+    hdr = {"Authorization": f"Bearer {tok}"}
+
+    # Cache-Control: no-store on private endpoints (SEC-12)
+    assert client.get("/api/v1/circuits", headers=hdr).headers.get("cache-control") == "no-store"
+    assert client.get("/api/v1/simulations", headers=hdr).headers.get("cache-control") == "no-store"
+    assert client.get("/api/v1/mentor/history", headers=hdr).headers.get("cache-control") == "no-store"
+
+    # Missing digest returns 400; private unauth returns 404
+    assert client.get(f"/api/v1/passport/{uid}/verify", headers=hdr).status_code == 400
     client.cookies.clear()
     assert client.get(f"/api/v1/passport/{uid}").status_code == 404
 
-
-def test_heartbeat_and_analytics_consent_endpoint(tmp_path):
-    client, SessionLocal = _make_client(tmp_path)
-    _create_user(SessionLocal, "hb@example.edu", role="student")
-    tok = client.post("/api/v1/auth/login", json={"email": "hb@example.edu", "password": "StrongPass123!"}).json()["access_token"]
-    hb = client.post("/api/v1/auth/heartbeat", headers={"Authorization": f"Bearer {tok}"})
-    assert hb.status_code == 200
-    assert client.post("/api/v1/analytics/event", json={"event_name": "page_view", "path": "/learn", "properties": {"email": "strip@me.com", "lang": "en"}}).status_code == 202
+    # Heartbeat + analytics strict allowlist verified in DB
+    assert client.post("/api/v1/auth/heartbeat", headers=hdr).status_code == 200
+    assert client.post(
+        "/api/v1/analytics/event",
+        json={"event_name": "page_view", "path": "/learn", "properties": {"email": "strip@me.com", "custom_pii": "drop", "lang": "en"}},
+    ).status_code == 202
+    db = SessionLocal()
+    ev = db.query(AnalyticsEvent).first()
+    assert ev is not None
+    assert ev.properties_json == {"lang": "en"}
+    db.close()
     assert client.post("/api/v1/analytics/event", json={"event_name": "bad_event", "path": "/"}).status_code == 422

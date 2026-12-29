@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ChatIcon as Bot, PlayIcon as Play, SendIcon as Send, ShieldAlertIcon as ShieldAlert, ShieldIcon as ShieldCheck, OrbitIcon as Sparkles, TrashIcon as Trash2 } from "@/components/Icons";
+import { ChatIcon as Bot, PlayIcon as Play, SendIcon as Send, ShieldAlertIcon as ShieldAlert, ShieldIcon as ShieldCheck, OrbitIcon, TrashIcon as Trash2 } from "@/components/Icons";
 import { api, getStoredUser } from "@/lib/api";
 import type { CircuitIR, MentorLanguage, MentorResponse, SimulationResult } from "@/lib/types";
 
@@ -49,7 +49,7 @@ function ModeLine({ mode, label }: { mode: string; label: string }) {
   if (mode === "live_llm") {
     return (
       <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-ok">
-        <Sparkles className="h-3.5 w-3.5" />
+        <OrbitIcon className="h-3.5 w-3.5" />
         <span>{label}</span>
       </div>
     );

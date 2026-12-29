@@ -445,11 +445,12 @@ export function runOfflineSimulation(
   const blochVectors = computeBlochVectors(psi, n, dim);
 
   // Deterministic/seeded finite-shot sampling
-  const safeShots = Math.max(1, Math.min(shots, 8192));
+  const safeShots = Number.isFinite(shots) ? Math.max(1, Math.min(Math.floor(shots), 8192)) : 1024;
   const baseSeed = seed ?? ((Date.now() & 0xffffffff) >>> 0);
   const rng = mulberry32(baseSeed);
-  const hasExplicit = ir.measurements.length > 0;
-  const sortedMeas = [...ir.measurements].sort((a, b) => a.classical_bit - b.classical_bit);
+  const meas = ir.measurements ?? [];
+  const hasExplicit = meas.length > 0;
+  const sortedMeas = [...meas].sort((a, b) => a.classical_bit - b.classical_bit);
   const countsMap: Record<string, number> = {};
   const totalNorm = normSq > 0 ? normSq : 1;
 

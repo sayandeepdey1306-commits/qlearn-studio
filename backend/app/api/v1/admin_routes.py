@@ -53,9 +53,19 @@ def _parse_iso(val: Optional[str]) -> Optional[datetime]:
     cleaned = val.strip().replace("Z", "+00:00")
     try:
         dt = datetime.fromisoformat(cleaned)
-        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
     except ValueError:
         raise HTTPException(status_code=422, detail="Invalid ISO-8601 datetime format.")
+
+
+def _validate_assigned_admin(db: Session, admin_id: Optional[str]) -> Optional[str]:
+    if not admin_id or not admin_id.strip():
+        return None
+    aid = admin_id.strip()
+    assignee = db.query(User).filter(User.id == aid, User.role == "admin").first()
+    if not assignee:
+        raise HTTPException(status_code=422, detail="Assigned administrator account not found.")
+    return assignee.id
 
 
 class AdminUserUpdate(BaseModel):
@@ -116,7 +126,15 @@ def admin_overview(
         db.query(User).filter(User.role == "instructor", User.faculty_verified.is_(True)).count()
     )
     online_now = db.query(User).filter(User.last_active_at.is_not(None), User.last_active_at >= online_cutoff).count()
-    recently_active = db.query(User).filter(User.last_active_at.is_not(None), User.last_active_at >= recent_cutoff).count()
+    recently_active = (
+        db.query(User)
+        .filter(
+            User.last_active_at.is_not(None),
+            User.last_active_at >= recent_cutoff,
+            User.last_active_at < online_cutoff,
+        )
+        .count()
+    )
     pending_requests = db.query(PlatformRequest).filter(PlatformRequest.status.in_(["pending", "under_review"])).count()
     open_tickets = db.query(SupportTicket).filter(SupportTicket.status.in_(["open", "in_progress"])).count()
     published_announcements = db.query(Announcement).filter(Announcement.status == "published").count()
@@ -179,13 +197,41 @@ def admin_list_users(
 
     total = query.count()
     users = query.order_by(desc(User.created_at)).offset(offset).limit(limit).all()
+    user_ids = [u.id for u in users]
+
+    # Batch grouped counts to eliminate N+1 queries
+    lessons_map: dict[str, int] = {}
+    quizzes_map: dict[str, int] = {}
+    chals_map: dict[str, int] = {}
+    circuits_map: dict[str, int] = {}
+    if user_ids:
+        lessons_map = dict(
+            db.query(UserProgress.user_id, func.count(UserProgress.id))
+            .filter(UserProgress.user_id.in_(user_ids), UserProgress.status == "completed")
+            .group_by(UserProgress.user_id)
+            .all()
+        )
+        quizzes_map = dict(
+            db.query(QuizAttempt.user_id, func.count(QuizAttempt.id))
+            .filter(QuizAttempt.user_id.in_(user_ids))
+            .group_by(QuizAttempt.user_id)
+            .all()
+        )
+        chals_map = dict(
+            db.query(ChallengeAttempt.user_id, func.count(ChallengeAttempt.id))
+            .filter(ChallengeAttempt.user_id.in_(user_ids), ChallengeAttempt.passed.is_(True))
+            .group_by(ChallengeAttempt.user_id)
+            .all()
+        )
+        circuits_map = dict(
+            db.query(SavedCircuit.user_id, func.count(SavedCircuit.id))
+            .filter(SavedCircuit.user_id.in_(user_ids))
+            .group_by(SavedCircuit.user_id)
+            .all()
+        )
 
     items = []
     for u in users:
-        lessons_done = db.query(UserProgress).filter(UserProgress.user_id == u.id, UserProgress.status == "completed").count()
-        quiz_count = db.query(QuizAttempt).filter(QuizAttempt.user_id == u.id).count()
-        chal_passed = db.query(ChallengeAttempt).filter(ChallengeAttempt.user_id == u.id, ChallengeAttempt.passed.is_(True)).count()
-        circuits_count = db.query(SavedCircuit).filter(SavedCircuit.user_id == u.id).count()
         items.append(
             {
                 "id": u.id,
@@ -200,10 +246,10 @@ def admin_list_users(
                 "last_active_at": u.last_active_at.isoformat() if u.last_active_at else None,
                 "created_at": u.created_at.isoformat() if u.created_at else None,
                 "activity_summary": {
-                    "lessons_completed": lessons_done,
-                    "quiz_attempts": quiz_count,
-                    "challenges_passed": chal_passed,
-                    "saved_circuits": circuits_count,
+                    "lessons_completed": lessons_map.get(u.id, 0),
+                    "quiz_attempts": quizzes_map.get(u.id, 0),
+                    "challenges_passed": chals_map.get(u.id, 0),
+                    "saved_circuits": circuits_map.get(u.id, 0),
                 },
             }
         )
@@ -227,6 +273,10 @@ def admin_update_user(
             raise HTTPException(status_code=422, detail="Invalid role.")
         if target.id == admin.id and payload.role != "admin":
             raise HTTPException(status_code=400, detail="Administrators cannot demote themselves.")
+        if target.role == "admin" and payload.role != "admin" and target.account_status == "active":
+            other_admins = db.query(User).filter(User.role == "admin", User.account_status == "active", User.id != target.id).count()
+            if other_admins == 0:
+                raise HTTPException(status_code=400, detail="Cannot demote the last active administrator.")
         changes["role"] = {"from": target.role, "to": payload.role}
         target.role = payload.role
 
@@ -235,6 +285,10 @@ def admin_update_user(
             raise HTTPException(status_code=422, detail="Invalid account_status.")
         if target.id == admin.id and payload.account_status != "active":
             raise HTTPException(status_code=400, detail="Administrators cannot suspend themselves.")
+        if target.role == "admin" and payload.account_status != "active" and target.account_status == "active":
+            other_admins = db.query(User).filter(User.role == "admin", User.account_status == "active", User.id != target.id).count()
+            if other_admins == 0:
+                raise HTTPException(status_code=400, detail="Cannot suspend the last active administrator.")
         changes["account_status"] = {"from": target.account_status, "to": payload.account_status}
         target.account_status = payload.account_status
         if payload.account_status != "active":
@@ -283,7 +337,8 @@ def admin_list_faculty(
 ):
     now = datetime.now(timezone.utc)
     rows = db.query(User).filter(User.role == "instructor").order_by(desc(User.created_at)).all()
-    name_counts = Counter(r.full_name.strip().lower() for r in rows if r.full_name)
+    norm = lambda s: " ".join((s or "").strip().lower().split())
+    name_counts = Counter(norm(r.full_name) for r in rows if r.full_name)
     return {
         "faculty": [
             {
@@ -293,7 +348,7 @@ def admin_list_faculty(
                 "account_status": f.account_status,
                 "faculty_verified": bool(f.faculty_verified),
                 "faculty_flagged": bool(f.faculty_flagged),
-                "duplicate_name_warning": name_counts[f.full_name.strip().lower()] > 1,
+                "duplicate_name_warning": name_counts[norm(f.full_name)] > 1,
                 "presence": _presence_status(f.last_active_at, now),
                 "last_active_at": f.last_active_at.isoformat() if f.last_active_at else None,
                 "created_at": f.created_at.isoformat() if f.created_at else None,
@@ -422,7 +477,7 @@ def admin_update_request(
         r.priority = payload.priority
         changes["priority"] = payload.priority
     if payload.assigned_admin_id is not None:
-        r.assigned_admin_id = payload.assigned_admin_id or None
+        r.assigned_admin_id = _validate_assigned_admin(db, payload.assigned_admin_id)
         changes["assigned_admin_id"] = r.assigned_admin_id
     if payload.internal_notes is not None:
         r.internal_notes = payload.internal_notes.strip()
@@ -504,7 +559,7 @@ def admin_update_support(
         changes["status"] = {"from": t.status, "to": payload.status}
         t.status = payload.status
     if payload.assigned_admin_id is not None:
-        t.assigned_admin_id = payload.assigned_admin_id or None
+        t.assigned_admin_id = _validate_assigned_admin(db, payload.assigned_admin_id)
         changes["assigned_admin_id"] = t.assigned_admin_id
     if payload.internal_notes is not None:
         t.internal_notes = payload.internal_notes.strip()
@@ -560,6 +615,12 @@ def admin_create_announcement(
     if cat not in _VALID_ANNOUNCEMENT_CATS:
         cat = "info"
     now = datetime.now(timezone.utc)
+    sched_dt = _parse_iso(payload.scheduled_for)
+    exp_dt = _parse_iso(payload.expires_at)
+    if st == "scheduled" and sched_dt is None:
+        raise HTTPException(status_code=422, detail="Scheduled announcements require a scheduled_for datetime.")
+    if sched_dt and exp_dt and exp_dt <= sched_dt:
+        raise HTTPException(status_code=422, detail="expires_at must be later than scheduled_for.")
     ann = Announcement(
         title=payload.title.strip(),
         content=payload.content.strip(),
@@ -568,8 +629,8 @@ def admin_create_announcement(
         status=st,
         author_id=admin.id,
         published_at=now if st == "published" else None,
-        scheduled_for=_parse_iso(payload.scheduled_for),
-        expires_at=_parse_iso(payload.expires_at),
+        scheduled_for=sched_dt,
+        expires_at=exp_dt,
     )
     db.add(ann)
     db.flush()
@@ -616,6 +677,13 @@ def admin_update_announcement(
         ann.status = payload.status
         if payload.status == "published" and ann.published_at is None:
             ann.published_at = now
+    if ann.status == "scheduled" and ann.scheduled_for is None:
+        raise HTTPException(status_code=422, detail="Scheduled announcements require a scheduled_for datetime.")
+    if ann.scheduled_for and ann.expires_at:
+        s_cmp = ann.scheduled_for.astimezone(timezone.utc) if ann.scheduled_for.tzinfo else ann.scheduled_for.replace(tzinfo=timezone.utc)
+        e_cmp = ann.expires_at.astimezone(timezone.utc) if ann.expires_at.tzinfo else ann.expires_at.replace(tzinfo=timezone.utc)
+        if e_cmp <= s_cmp:
+            raise HTTPException(status_code=422, detail="expires_at must be later than scheduled_for.")
     record_admin_audit(
         db,
         actor=admin,
