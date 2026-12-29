@@ -374,6 +374,7 @@ def admin_list_requests(
         like = f"%{q.strip().lower()}%"
         query = query.filter(
             or_(
+                func.lower(PlatformRequest.id).like(like),
                 func.lower(PlatformRequest.subject).like(like),
                 func.lower(PlatformRequest.requester_email).like(like),
                 func.lower(PlatformRequest.requester_name).like(like),

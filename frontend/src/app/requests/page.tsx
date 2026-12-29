@@ -1,8 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { api, getStoredUser } from "@/lib/api";
+import { useCallback, useEffect, useState } from "react";
+import { ApiError, api, getStoredUser } from "@/lib/api";
+
+type MyRequest = Awaited<ReturnType<typeof api.getMyRequests>>["requests"][number];
+
+function requestBadge(status: string) {
+  if (status === "approved" || status === "resolved") return "border-ok/30 bg-ok-soft text-ok";
+  if (status === "rejected") return "border-err/30 bg-err-soft text-err";
+  if (status === "under_review") return "border-highlight-line bg-highlight text-highlight-ink";
+  return "border-line bg-subtle text-ink-muted";
+}
 
 export default function RequestsPage() {
   const [name, setName] = useState("");
@@ -15,6 +24,31 @@ export default function RequestsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [requestRef, setRequestRef] = useState<string | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
+  const [myRequests, setMyRequests] = useState<MyRequest[]>([]);
+  const [requestsLoading, setRequestsLoading] = useState(false);
+
+  const loadMine = useCallback(async () => {
+    const cached = getStoredUser();
+    if (!cached) {
+      setSignedIn(false);
+      setMyRequests([]);
+      return;
+    }
+    setSignedIn(true);
+    setRequestsLoading(true);
+    try {
+      const res = await api.getMyRequests();
+      setMyRequests(res.requests);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setSignedIn(false);
+        setMyRequests([]);
+      }
+    } finally {
+      setRequestsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     const user = getStoredUser();
@@ -22,7 +56,8 @@ export default function RequestsPage() {
       setName(user.full_name || "");
       setEmail(user.email || "");
     }
-  }, []);
+    void loadMine();
+  }, [loadMine]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,6 +77,9 @@ export default function RequestsPage() {
       setRequestRef(res.request_ref);
       setSubject("");
       setDetails("");
+      if (signedIn) {
+        await loadMine();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not submit your request.");
     } finally {
@@ -55,7 +93,7 @@ export default function RequestsPage() {
         <p className="font-mono text-xs font-semibold uppercase tracking-wider text-accent">Requests</p>
         <h1 className="font-serif text-3xl font-semibold text-ink">Submit a Platform Request</h1>
         <p className="text-sm text-ink-muted">
-          Submit a formal request for faculty verification, an institutional cohort pilot, account assistance, or a feature proposal. Requests are tracked with status history inside the Admin Console.
+          Submit a request for faculty verification, an institutional cohort pilot, account assistance, or a feature proposal. Administrative review and management take place inside the restricted Admin Console, and signed-in requesters can track status updates below.
         </p>
       </header>
 
@@ -133,7 +171,7 @@ export default function RequestsPage() {
         </div>
 
         <div>
-          <label htmlFor="req-subject" className="mb-1 block text-xs font-semibold text-ink">Subject</label>
+            <label htmlFor="req-subject" className="mb-1 block text-xs font-semibold text-ink">Subject</label>
           <input
             id="req-subject"
             type="text"
@@ -177,6 +215,55 @@ export default function RequestsPage() {
           </button>
         </div>
       </form>
+
+      <section className="sci-panel space-y-3 p-5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-serif text-lg font-semibold text-ink">My Submitted Requests</h2>
+          {signedIn && (
+            <button type="button" onClick={() => void loadMine()} className="text-xs font-medium text-accent hover:underline">
+              Refresh
+            </button>
+          )}
+        </div>
+        {!signedIn ? (
+          <p className="text-xs text-ink-muted">
+            <Link href="/auth" className="font-medium text-accent hover:underline">Sign in</Link> before submitting to see live status updates and review history here.
+          </p>
+        ) : requestsLoading ? (
+          <p className="text-xs text-ink-subtle">Loading your requests...</p>
+        ) : myRequests.length === 0 ? (
+          <p className="text-xs text-ink-subtle">You have not submitted any requests while signed in yet.</p>
+        ) : (
+          <div className="divide-y divide-line text-xs">
+            {myRequests.map((r) => (
+              <div key={r.id} className="space-y-2 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-ink">{r.subject}</p>
+                  <span className={`rounded border px-2 py-0.5 font-mono text-[10px] uppercase ${requestBadge(r.status)}`}>
+                    {r.status.replace("_", " ")}
+                  </span>
+                </div>
+                <p className="font-mono text-[11px] text-ink-subtle">
+                  Ref {r.ref} · {r.request_type.replace(/_/g, " ")} · priority: {r.priority}
+                </p>
+                <p className="text-ink-muted">{r.details}</p>
+                {r.history.length > 0 && (
+                  <ul className="space-y-0.5 rounded border border-line bg-subtle p-2 text-[11px] text-ink-muted">
+                    {r.history.map((h) => (
+                      <li key={h.id}>
+                        <span className="font-mono text-ink-subtle">{h.from_status ? h.from_status.replace("_", " ") : "new"}</span>
+                        {" → "}
+                        <strong className="text-ink">{h.to_status.replace("_", " ")}</strong>
+                        {h.note ? `: ${h.note}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

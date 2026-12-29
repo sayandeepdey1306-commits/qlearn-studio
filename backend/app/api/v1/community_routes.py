@@ -1,16 +1,16 @@
 """Public community endpoints: Support tickets, Platform requests, Active announcements, Consent-gated analytics."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import re
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, desc, or_
+from sqlalchemy import and_, asc, desc, or_
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import get_optional_user
+from app.core.security import get_current_user, get_optional_user
 from app.models.models import (
     AnalyticsEvent,
     Announcement,
@@ -85,6 +85,24 @@ def submit_support_ticket(
     if category not in _SUPPORT_CATEGORIES:
         category = "general"
 
+    # Prevent rapid accidental duplicate submissions (60s window)
+    dup_cutoff = datetime.now(timezone.utc) - timedelta(seconds=60)
+    existing = (
+        db.query(SupportTicket)
+        .filter(
+            SupportTicket.email == email,
+            SupportTicket.subject == payload.subject.strip(),
+            SupportTicket.message == payload.message.strip(),
+            SupportTicket.created_at >= dup_cutoff,
+        )
+        .first()
+    )
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Duplicate support ticket detected (Reference: {existing.id[:8].upper()}). Please wait a minute before resubmitting.",
+        )
+
     ticket = SupportTicket(
         user_id=current_user.id if current_user else None,
         name=payload.name.strip(),
@@ -102,6 +120,36 @@ def submit_support_ticket(
         "ticket_id": ticket.id,
         "ticket_ref": ticket.id[:8].upper(),
         "message": "Your support message has been saved. An administrator will review it.",
+    }
+
+
+@router.get("/support/mine")
+def list_my_support_tickets(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return the authenticated user's own support tickets (strictly omits internal admin notes)."""
+    rows = (
+        db.query(SupportTicket)
+        .filter(SupportTicket.user_id == current_user.id)
+        .order_by(desc(SupportTicket.created_at))
+        .limit(50)
+        .all()
+    )
+    return {
+        "tickets": [
+            {
+                "id": t.id,
+                "ref": t.id[:8].upper(),
+                "category": t.category,
+                "subject": t.subject,
+                "message": t.message,
+                "status": t.status,
+                "created_at": t.created_at.isoformat() if t.created_at else None,
+                "updated_at": t.updated_at.isoformat() if t.updated_at else None,
+            }
+            for t in rows
+        ]
     }
 
 
@@ -126,6 +174,24 @@ def submit_platform_request(
     priority = payload.priority.strip().lower()
     if priority not in {"low", "normal", "high"}:
         priority = "normal"
+
+    # Prevent rapid accidental duplicate submissions (60s window)
+    dup_cutoff = datetime.now(timezone.utc) - timedelta(seconds=60)
+    existing = (
+        db.query(PlatformRequest)
+        .filter(
+            PlatformRequest.requester_email == email,
+            PlatformRequest.subject == payload.subject.strip(),
+            PlatformRequest.details == payload.details.strip(),
+            PlatformRequest.created_at >= dup_cutoff,
+        )
+        .first()
+    )
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Duplicate request detected (Reference: {existing.id[:8].upper()}). Please wait a minute before resubmitting.",
+        )
 
     req = PlatformRequest(
         user_id=current_user.id if current_user else None,
@@ -155,6 +221,57 @@ def submit_platform_request(
         "request_id": req.id,
         "request_ref": req.id[:8].upper(),
         "message": "Your request has been submitted for administrator review.",
+    }
+
+
+@router.get("/requests/mine")
+def list_my_platform_requests(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return the authenticated user's own requests and public status timeline (omits internal notes)."""
+    rows = (
+        db.query(PlatformRequest)
+        .filter(PlatformRequest.user_id == current_user.id)
+        .order_by(desc(PlatformRequest.created_at))
+        .limit(50)
+        .all()
+    )
+    req_ids = [r.id for r in rows]
+    history_map: dict[str, list[dict]] = {}
+    if req_ids:
+        hist_rows = (
+            db.query(RequestHistory)
+            .filter(RequestHistory.request_id.in_(req_ids))
+            .order_by(asc(RequestHistory.created_at))
+            .all()
+        )
+        for h in hist_rows:
+            history_map.setdefault(h.request_id, []).append(
+                {
+                    "id": h.id,
+                    "from_status": h.from_status,
+                    "to_status": h.to_status,
+                    "note": h.note,
+                    "created_at": h.created_at.isoformat() if h.created_at else None,
+                }
+            )
+    return {
+        "requests": [
+            {
+                "id": r.id,
+                "ref": r.id[:8].upper(),
+                "request_type": r.request_type,
+                "subject": r.subject,
+                "details": r.details,
+                "status": r.status,
+                "priority": r.priority,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+                "updated_at": r.updated_at.isoformat() if r.updated_at else None,
+                "history": history_map.get(r.id, []),
+            }
+            for r in rows
+        ]
     }
 
 

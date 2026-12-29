@@ -441,3 +441,116 @@ def test_passport_cache_control_heartbeat_and_analytics_allowlist(tmp_path):
     assert ev.properties_json == {"lang": "en"}
     db.close()
     assert client.post("/api/v1/analytics/event", json={"event_name": "bad_event", "path": "/"}).status_code == 422
+
+
+def test_cross_module_role_matrix_status_reflection_and_duplicates(tmp_path):
+    """End-to-end check across logged-out, student (Alice/Bob), unverified/verified/flagged faculty, and admin."""
+    client, SessionLocal = _make_client(tmp_path)
+
+    # 1) Logged-out visitor permission checks
+    assert client.get("/api/v1/requests/mine").status_code == 401
+    assert client.get("/api/v1/support/mine").status_code == 401
+    assert client.get("/api/v1/admin/overview").status_code == 401
+    assert client.get("/api/v1/instructor/analytics").status_code == 401
+    assert client.get("/api/v1/announcements").status_code == 200
+
+    # 2) Alice registers and submits request + support ticket (with duplicate protection)
+    alice_reg = client.post(
+        "/api/v1/auth/register",
+        json={"email": "alice@example.edu", "full_name": "Alice Quantum", "password": "StrongPass123!", "learner_level": "beginner"},
+    )
+    assert alice_reg.status_code == 201
+    alice_id = alice_reg.json()["user"]["id"]
+    alice_tok = alice_reg.json()["access_token"]
+    alice_hdr = {"Authorization": f"Bearer {alice_tok}"}
+
+    req_body = {
+        "requester_name": "Alice Quantum",
+        "requester_email": "alice@example.edu",
+        "request_type": "faculty_verification",
+        "subject": "Promote me to Physics Faculty",
+        "details": "Teaching Quantum Mechanics II this semester.",
+    }
+    r1 = client.post("/api/v1/requests", json=req_body, headers=alice_hdr)
+    assert r1.status_code == 201
+    req_id = r1.json()["request_id"]
+    req_ref = r1.json()["request_ref"]
+    # Immediate duplicate submission rejected with 409 Conflict
+    assert client.post("/api/v1/requests", json=req_body, headers=alice_hdr).status_code == 409
+
+    sup_body = {
+        "name": "Alice Quantum",
+        "email": "alice@example.edu",
+        "category": "technical",
+        "subject": "Bloch vector question",
+        "message": "Confirming Bloch origin display for entangled states.",
+    }
+    s1 = client.post("/api/v1/support", json=sup_body, headers=alice_hdr)
+    assert s1.status_code == 201
+    ticket_id = s1.json()["ticket_id"]
+    assert client.post("/api/v1/support", json=sup_body, headers=alice_hdr).status_code == 409
+
+    # Cache-Control: no-store on private /mine endpoints
+    assert client.get("/api/v1/requests/mine", headers=alice_hdr).headers.get("cache-control") == "no-store"
+    assert client.get("/api/v1/support/mine", headers=alice_hdr).headers.get("cache-control") == "no-store"
+
+    # 3) Bob (different student) cannot see Alice's tickets/requests
+    client.cookies.clear()
+    _create_user(SessionLocal, "bob@example.edu", role="student", name="Bob Other")
+    bob_tok = client.post("/api/v1/auth/login", json={"email": "bob@example.edu", "password": "StrongPass123!"}).json()["access_token"]
+    bob_hdr = {"Authorization": f"Bearer {bob_tok}"}
+    assert client.get("/api/v1/requests/mine", headers=bob_hdr).json()["requests"] == []
+    assert client.get("/api/v1/support/mine", headers=bob_hdr).json()["tickets"] == []
+
+    # 4) Admin sees Alice in /admin/users, searches request by ref prefix, updates status with internal notes
+    client.cookies.clear()
+    _create_user(SessionLocal, "matrix-admin@example.edu", role="admin", name="Matrix Admin")
+    adm_tok = client.post("/api/v1/auth/admin/login", json={"email": "matrix-admin@example.edu", "password": "StrongPass123!"}).json()["access_token"]
+    adm_hdr = {"Authorization": f"Bearer {adm_tok}"}
+
+    admin_users = client.get("/api/v1/admin/users", headers=adm_hdr).json()["users"]
+    assert any(u["id"] == alice_id for u in admin_users)
+
+    search_by_ref = client.get(f"/api/v1/admin/requests?q={req_ref}", headers=adm_hdr).json()["requests"]
+    assert len(search_by_ref) == 1 and search_by_ref[0]["id"] == req_id
+
+    assert client.patch(
+        f"/api/v1/admin/requests/{req_id}",
+        headers=adm_hdr,
+        json={"status": "approved", "internal_notes": "Secret admin request note", "history_note": "Approved after directory check."},
+    ).status_code == 200
+    assert client.patch(
+        f"/api/v1/admin/support/{ticket_id}",
+        headers=adm_hdr,
+        json={"status": "resolved", "internal_notes": "Secret admin support note"},
+    ).status_code == 200
+
+    # 5) Alice logs out and logs back in -> sees updated status + public history, ZERO internal notes leaked
+    client.post("/api/v1/auth/logout", headers=alice_hdr)
+    client.cookies.clear()
+    alice_tok2 = client.post("/api/v1/auth/login", json={"email": "alice@example.edu", "password": "StrongPass123!"}).json()["access_token"]
+    alice_hdr2 = {"Authorization": f"Bearer {alice_tok2}"}
+
+    my_reqs = client.get("/api/v1/requests/mine", headers=alice_hdr2).json()["requests"]
+    assert len(my_reqs) == 1
+    assert my_reqs[0]["status"] == "approved"
+    assert len(my_reqs[0]["history"]) == 2
+    assert "Secret admin request note" not in str(my_reqs)
+    assert "internal_notes" not in str(my_reqs)
+
+    my_ticks = client.get("/api/v1/support/mine", headers=alice_hdr2).json()["tickets"]
+    assert len(my_ticks) == 1
+    assert my_ticks[0]["status"] == "resolved"
+    assert "Secret admin support note" not in str(my_ticks)
+    assert "internal_notes" not in str(my_ticks)
+
+    # 6) Cross-module faculty lifecycle: student -> unverified instructor (403) -> verified (200) -> flagged (403)
+    assert client.patch(f"/api/v1/admin/users/{alice_id}", headers=adm_hdr, json={"role": "instructor"}).status_code == 200
+    assert any(f["id"] == alice_id for f in client.get("/api/v1/admin/faculty", headers=adm_hdr).json()["faculty"])
+    assert client.get("/api/v1/instructor/analytics", headers=alice_hdr2).status_code == 403
+
+    assert client.patch(f"/api/v1/admin/users/{alice_id}", headers=adm_hdr, json={"faculty_verified": True}).status_code == 200
+    assert client.get("/api/v1/instructor/analytics", headers=alice_hdr2).status_code == 200
+
+    assert client.patch(f"/api/v1/admin/users/{alice_id}", headers=adm_hdr, json={"faculty_flagged": True}).status_code == 200
+    assert client.get("/api/v1/instructor/analytics", headers=alice_hdr2).status_code == 403

@@ -12,6 +12,8 @@ export default function DashboardPage() {
   const [progress, setProgress] = useState<Awaited<ReturnType<typeof api.getProgress>> | null>(null);
   const [lessons, setLessons] = useState<LessonSummary[]>([]);
   const [circuits, setCircuits] = useState<SavedCircuit[]>([]);
+  const [myRequestsCount, setMyRequestsCount] = useState<number>(0);
+  const [myTicketsCount, setMyTicketsCount] = useState<number>(0);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -24,14 +26,18 @@ export default function DashboardPage() {
       return;
     }
     try {
-      const [progRes, circRes, lessonRes] = await Promise.all([
+      const [progRes, circRes, lessonRes, reqRes, tickRes] = await Promise.all([
         api.getProgress(),
         api.getCircuits(),
         api.getLessons(),
+        api.getMyRequests().catch(() => ({ requests: [] })),
+        api.getMySupportTickets().catch(() => ({ tickets: [] })),
       ]);
       setProgress(progRes);
       setCircuits(circRes.circuits);
       setLessons(lessonRes.lessons);
+      setMyRequestsCount(reqRes.requests.length);
+      setMyTicketsCount(tickRes.tickets.length);
       setAuthed(true);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -363,6 +369,24 @@ export default function DashboardPage() {
           )}
         </section>
       </div>
+
+      {/* Cross-module status summary for user's own requests and support tickets */}
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-line bg-surface p-5">
+        <div className="space-y-1">
+          <h2 className="text-sm font-semibold text-ink">My Requests &amp; Support Status</h2>
+          <p className="text-xs text-ink-muted">
+            {myRequestsCount} platform request(s) · {myTicketsCount} support ticket(s) linked to your account.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/requests" className="sci-btn-secondary px-3 py-1.5 text-xs">
+            View Requests
+          </Link>
+          <Link href="/support" className="sci-btn-secondary px-3 py-1.5 text-xs">
+            View Support Tickets
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }

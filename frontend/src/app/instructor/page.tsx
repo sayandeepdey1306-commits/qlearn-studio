@@ -53,9 +53,16 @@ export default function InstructorConsolePage() {
         <p className="text-sm leading-relaxed text-ink-muted">
           {statusMsg || "This view is restricted to verified instructor or administrator accounts enforced server-side."}
         </p>
-        <Link href="/auth" className="sci-btn-primary px-5 py-2 text-xs">
-          Sign In with Faculty Account
-        </Link>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Link href="/auth" className="sci-btn-primary px-5 py-2 text-xs">
+            Sign In with Faculty Account
+          </Link>
+          {errorCode === 403 && (
+            <Link href="/requests" className="sci-btn-secondary px-5 py-2 text-xs">
+              Request Faculty Verification
+            </Link>
+          )}
+        </div>
       </div>
     );
   }

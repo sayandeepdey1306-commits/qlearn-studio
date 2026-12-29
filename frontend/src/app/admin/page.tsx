@@ -381,6 +381,7 @@ export default function AdminConsolePage() {
                     </td>
                     <td className="px-4 py-2.5">
                       {f.faculty_verified ? "Verified" : f.faculty_flagged ? "Flagged for review" : "Unverified"}
+                      <span className="ml-2 font-mono text-[10px] text-ink-subtle">({f.account_status})</span>
                     </td>
                     <td className="px-4 py-2.5">
                       <span className={`rounded border px-2 py-0.5 text-[11px] font-medium ${presenceBadge(f.presence)}`}>
@@ -428,7 +429,7 @@ export default function AdminConsolePage() {
           <div className="flex flex-wrap items-end gap-2">
             <div>
               <label htmlFor="admin-req-search" className="mb-1 block text-[11px] font-semibold text-ink-subtle">Search requests</label>
-              <input id="admin-req-search" type="search" value={reqSearch} onChange={(e) => setReqSearch(e.target.value)} placeholder="Subject, name, email..." className="sci-input px-3 py-1.5 text-xs" />
+              <input id="admin-req-search" type="search" value={reqSearch} onChange={(e) => setReqSearch(e.target.value)} placeholder="Ref ID, subject, name, email..." className="sci-input px-3 py-1.5 text-xs" />
             </div>
             <div>
               <label htmlFor="admin-req-filter" className="mb-1 block text-[11px] font-semibold text-ink-subtle">Status</label>

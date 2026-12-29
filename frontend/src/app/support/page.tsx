@@ -1,8 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { api, getStoredUser } from "@/lib/api";
+import { useCallback, useEffect, useState } from "react";
+import { ApiError, api, getStoredUser } from "@/lib/api";
+
+type MyTicket = Awaited<ReturnType<typeof api.getMySupportTickets>>["tickets"][number];
+
+function ticketBadge(status: string) {
+  if (status === "resolved" || status === "closed") return "border-ok/30 bg-ok-soft text-ok";
+  if (status === "in_progress") return "border-highlight-line bg-highlight text-highlight-ink";
+  return "border-line bg-subtle text-ink-muted";
+}
 
 export default function SupportPage() {
   const [name, setName] = useState("");
@@ -14,6 +22,31 @@ export default function SupportPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ticketRef, setTicketRef] = useState<string | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
+  const [myTickets, setMyTickets] = useState<MyTicket[]>([]);
+  const [ticketsLoading, setTicketsLoading] = useState(false);
+
+  const loadMine = useCallback(async () => {
+    const cached = getStoredUser();
+    if (!cached) {
+      setSignedIn(false);
+      setMyTickets([]);
+      return;
+    }
+    setSignedIn(true);
+    setTicketsLoading(true);
+    try {
+      const res = await api.getMySupportTickets();
+      setMyTickets(res.tickets);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setSignedIn(false);
+        setMyTickets([]);
+      }
+    } finally {
+      setTicketsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     const user = getStoredUser();
@@ -21,7 +54,8 @@ export default function SupportPage() {
       setName(user.full_name || "");
       setEmail(user.email || "");
     }
-  }, []);
+    void loadMine();
+  }, [loadMine]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,6 +67,9 @@ export default function SupportPage() {
       setTicketRef(res.ticket_ref);
       setSubject("");
       setMessage("");
+      if (signedIn) {
+        await loadMine();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not submit your support message.");
     } finally {
@@ -60,7 +97,6 @@ export default function SupportPage() {
       )}
 
       <form onSubmit={handleSubmit} className="sci-panel space-y-4 p-6">
-        {/* Hidden honeypot for automated spam bots */}
         <div className="hidden" aria-hidden="true">
           <label htmlFor="support-website">Website</label>
           <input id="support-website" type="text" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
@@ -158,6 +194,43 @@ export default function SupportPage() {
           </button>
         </div>
       </form>
+
+      <section className="sci-panel space-y-3 p-5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-serif text-lg font-semibold text-ink">My Support Tickets</h2>
+          {signedIn && (
+            <button type="button" onClick={() => void loadMine()} className="text-xs font-medium text-accent hover:underline">
+              Refresh
+            </button>
+          )}
+        </div>
+        {!signedIn ? (
+          <p className="text-xs text-ink-muted">
+            <Link href="/auth" className="font-medium text-accent hover:underline">Sign in</Link> before submitting to track administrator status updates here.
+          </p>
+        ) : ticketsLoading ? (
+          <p className="text-xs text-ink-subtle">Loading your tickets...</p>
+        ) : myTickets.length === 0 ? (
+          <p className="text-xs text-ink-subtle">You have not submitted any support tickets while signed in yet.</p>
+        ) : (
+          <div className="divide-y divide-line text-xs">
+            {myTickets.map((t) => (
+              <div key={t.id} className="space-y-1 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-ink">{t.subject}</p>
+                  <span className={`rounded border px-2 py-0.5 font-mono text-[10px] uppercase ${ticketBadge(t.status)}`}>
+                    {t.status.replace("_", " ")}
+                  </span>
+                </div>
+                <p className="font-mono text-[11px] text-ink-subtle">
+                  Ref {t.ref} · {t.category} · {t.created_at ? new Date(t.created_at).toLocaleString() : ""}
+                </p>
+                <p className="text-ink-muted">{t.message}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

@@ -468,6 +468,19 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  getMySupportTickets: () =>
+    apiFetch<{
+      tickets: {
+        id: string;
+        ref: string;
+        category: string;
+        subject: string;
+        message: string;
+        status: string;
+        created_at: string | null;
+        updated_at: string | null;
+      }[];
+    }>("/api/v1/support/mine"),
   submitRequest: (body: {
     requester_name: string;
     requester_email: string;
@@ -481,6 +494,21 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  getMyRequests: () =>
+    apiFetch<{
+      requests: {
+        id: string;
+        ref: string;
+        request_type: string;
+        subject: string;
+        details: string;
+        status: string;
+        priority: string;
+        created_at: string | null;
+        updated_at: string | null;
+        history: { id: string; from_status: string | null; to_status: string; note: string; created_at: string | null }[];
+      }[];
+    }>("/api/v1/requests/mine"),
   getAnnouncements: () =>
     apiFetch<{
       announcements: { id: string; title: string; content: string; category: string; priority: number; published_at: string | null; expires_at: string | null }[];

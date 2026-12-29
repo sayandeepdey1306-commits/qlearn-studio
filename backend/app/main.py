@@ -287,6 +287,8 @@ def create_app() -> FastAPI:
                 "/api/v1/circuits",
                 "/api/v1/simulations",
                 "/api/v1/mentor/",
+                "/api/v1/requests/mine",
+                "/api/v1/support/mine",
             )
         ):
             response.headers["Cache-Control"] = "no-store"
