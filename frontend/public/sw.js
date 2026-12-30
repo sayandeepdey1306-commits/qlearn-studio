@@ -1,9 +1,10 @@
 /* QLearn AI Service Worker - caches ONLY public static assets & offline educational shell.
  * Security rule: NEVER cache /api/* responses, user profiles, saved circuits, or auth endpoints.
  */
-const CACHE_NAME = "qlearn-static-v4";
+const CACHE_NAME = "qlearn-static-v5";
 const STATIC_ASSETS = [
   "/",
+  "/overview",
   "/offline",
   "/manifest.json",
   "/icon-192.png",
@@ -52,6 +53,7 @@ self.addEventListener("fetch", (event) => {
           if (
             res.ok &&
             (url.pathname === "/" ||
+              url.pathname === "/overview" ||
               url.pathname === "/animations" ||
               url.pathname === "/offline" ||
               url.pathname === "/circuit-lab")

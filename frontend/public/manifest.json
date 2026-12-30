@@ -4,8 +4,8 @@
   "description": "Interactive quantum computing learning modules, Qiskit Aer simulation, AST-validated Code Lab, and grounded quantum tutoring.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#faf8f4",
-  "theme_color": "#7a1c2b",
+  "background_color": "#040711",
+  "theme_color": "#040711",
   "icons": [
     {
       "src": "/icon.svg",

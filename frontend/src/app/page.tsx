@@ -1,174 +1,101 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRightIcon, ArrowUpRightIcon } from "@/components/Icons";
-import CryoBlochCoreCard from "@/components/CryoBlochCoreCard";
-import LiveStateFlowCard from "@/components/LiveStateFlowCard";
-import StudioLauncher from "@/components/StudioLauncher";
+import { ArrowDown, ArrowRight } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "QLearn AI: Quantum Computing Workbench",
+  title: "QLearn AI — Quantum Computing Workbench",
   description:
-    "Interactive quantum computing modules, Qiskit Aer circuit simulation, AST-validated Code Lab, verified algorithms, and grounded quantum tutoring.",
+    "Learn quantum computing, build interactive 3D circuits, simulate with Qiskit Aer, and understand quantum algorithms with AI-grounded QT tutoring.",
   alternates: { canonical: "/" },
 };
 
-const ALGORITHMS = [
-  { slug: "deutsch-jozsa", id: "ALG-01", title: "Deutsch-Jozsa", note: "1 oracle query vs. 2^(n-1) + 1 classical", qubits: "2q", category: "Oracle" },
-  { slug: "grover-search", id: "ALG-02", title: "Grover's Search", note: "O(sqrt(N)) amplitude amplification", qubits: "2q", category: "Search" },
-  { slug: "quantum-teleportation", id: "ALG-03", title: "Quantum Teleportation", note: "Mid-circuit feed-forward (Aer if_test)", qubits: "3q", category: "Protocol" },
-  { slug: "qaoa", id: "ALG-04", title: "QAOA MaxCut", note: "Variational cost Hamiltonian + COBYLA", qubits: "2q", category: "Variational" },
-  { slug: "vqe", id: "ALG-05", title: "VQE (H2 STO-3G)", note: "Electronic ground energy -1.8573 Ha", qubits: "2q", category: "Chemistry" },
-  { slug: "bernstein-vazirani", id: "ALG-06", title: "Bernstein-Vazirani", note: "Recovers hidden bitstring s = 110", qubits: "4q", category: "Oracle" },
-];
+const DOTS = Array.from({ length: 25 }, (_, i) => i);
 
-const WORKFLOW = [
-  { n: "01", title: "Learn", href: "/learn", desc: "11 structured modules and concept checks." },
-  { n: "02", title: "Visualize", href: "/animations", desc: "9 interactive Bloch and phase demonstrations." },
-  { n: "03", title: "Build", href: "/circuit-lab", desc: "1 to 8 qubit canvas with Qiskit Aer noise." },
-  { n: "04", title: "Code", href: "/code-lab", desc: "AST-validated Qiskit-like code environment." },
-  { n: "05", title: "Assess", href: "/quizzes", desc: "Graded quizzes and circuit challenges." },
-  { n: "06", title: "Ask QT", href: "/mentor", desc: "Grounded multi-language quantum tutor." },
-];
-
-export default function HomePage() {
+export default function LandingHeroPage() {
   return (
-    <div className="space-y-10">
-      {/* Editorial Academic Hero */}
-      <section className="grid gap-8 border-b border-line pb-10 lg:grid-cols-12 lg:items-end">
-        <div className="space-y-4 lg:col-span-8">
-          <p className="inline-block rounded border border-highlight-line bg-highlight px-2.5 py-0.5 font-mono text-[11px] font-semibold text-highlight-ink">
-            Qiskit Aer 0.18.4 simulation backend
-          </p>
-
-          <h1 className="font-serif text-3xl font-semibold leading-tight text-ink sm:text-[42px]">
-            Quantum computing education grounded in real simulation.
-          </h1>
-
-          <p className="max-w-[62ch] text-base leading-relaxed text-ink-muted">
-            Study quantum states, build 1 to 8 qubit circuits, inspect Bloch sphere rotations, write AST-validated Qiskit code, and test your understanding with backend-graded quizzes.
-          </p>
-
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <Link href="/circuit-lab" className="sci-btn-primary px-5 py-2.5 text-sm">
-              Open Circuit Lab <ArrowRightIcon className="h-4 w-4" />
-            </Link>
-            <Link href="/learn" className="sci-btn-secondary px-5 py-2.5 text-sm">
-              Browse Learning Modules
-            </Link>
-          </div>
-        </div>
-
-        <dl className="sci-panel divide-y divide-line text-xs lg:col-span-4">
-          {[
-            { k: "Interactive modules", v: "11" },
-            { k: "Verified algorithms", v: "6" },
-            { k: "Study note sheets", v: "39" },
-            { k: "Supported quantum gates", v: "12" },
-          ].map((m) => (
-            <div key={m.k} className="flex items-center justify-between px-4 py-2.5">
-              <dt className="text-ink-muted">{m.k}</dt>
-              <dd className="font-mono text-base font-semibold text-accent">{m.v}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      {/* Primary Interactive Lab Previews */}
-      <section className="grid gap-6 lg:grid-cols-12">
-        <div className="min-w-0 lg:col-span-8">
-          <LiveStateFlowCard />
-        </div>
-        <div className="min-w-0 lg:col-span-4">
-          <CryoBlochCoreCard />
-        </div>
-      </section>
-
-      {/* Tabbed Platform Preview */}
-      <section className="min-w-0">
-        <StudioLauncher />
-      </section>
-
-      {/* Learning Sequence (Clean numbered ledger, not decorative cards) */}
-      <section className="space-y-3">
-        <div className="flex items-baseline justify-between gap-2 border-b border-line pb-2">
-          <h2 className="font-serif text-xl font-semibold text-ink">Learning Sequence</h2>
-          <span className="font-mono text-xs text-ink-subtle">Steps 01 to 06</span>
-        </div>
-        <div className="sci-panel divide-y divide-line">
-          {WORKFLOW.map((step) => (
-            <Link
-              key={step.n}
-              href={step.href}
-              className="group grid grid-cols-[48px_140px_1fr_auto] items-center gap-3 px-4 py-3 text-sm transition hover:bg-subtle sm:gap-4"
-            >
-              <span className="font-mono text-xs font-semibold text-accent">{step.n}</span>
-              <span className="font-semibold text-ink group-hover:text-accent">{step.title}</span>
-              <span className="text-xs text-ink-muted sm:text-sm">{step.desc}</span>
-              <ArrowRightIcon className="h-4 w-4 text-ink-subtle group-hover:text-accent" />
-            </Link>
+    <div className="landing-animated-bg relative flex min-h-screen flex-col justify-between overflow-hidden px-5 py-6 text-slate-50 sm:px-8">
+      {/* Interactive 5x5 subtle dot matrix */}
+      <div
+        className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-25"
+        aria-hidden="true"
+      >
+        <div className="grid grid-cols-5 gap-6 sm:gap-10">
+          {DOTS.map((idx) => (
+            <span
+              key={idx}
+              className="h-12 w-12 rounded-full bg-white/15 blur-[1px] sm:h-16 sm:w-16"
+            />
           ))}
         </div>
-      </section>
+      </div>
 
-      {/* Verified Algorithms Directory + Platform Resources */}
-      <section className="grid gap-6 lg:grid-cols-12">
-        <div className="sci-panel min-w-0 overflow-hidden lg:col-span-8">
-          <div className="flex items-center justify-between border-b border-line px-4 py-3">
-            <h2 className="font-serif text-lg font-semibold text-ink">Verified Algorithms</h2>
-            <Link href="/algorithms" className="text-xs font-semibold text-accent hover:underline">
-              View full directory
-            </Link>
-          </div>
-          <div className="divide-y divide-line">
-            {ALGORITHMS.map((a) => (
-              <Link
-                key={a.slug}
-                href={`/algorithms/${a.slug}`}
-                className="group grid grid-cols-[64px_1fr_auto] items-center gap-3 px-4 py-3 text-xs transition hover:bg-subtle"
-              >
-                <span className="font-mono text-[11px] text-ink-subtle">{a.id}</span>
-                <div className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
-                  <span className="font-semibold text-ink group-hover:text-accent">{a.title}</span>
-                  <span className="truncate text-xs text-ink-muted">{a.note}</span>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className="hidden rounded border border-highlight-line bg-highlight px-1.5 py-0.5 font-mono text-[10px] font-medium text-highlight-ink sm:inline">
-                    {a.category}
-                  </span>
-                  <span className="font-mono text-[11px] text-ink-subtle">{a.qubits}</span>
-                  <ArrowUpRightIcon className="h-3.5 w-3.5 text-ink-subtle group-hover:text-accent" />
-                </div>
-              </Link>
-            ))}
-          </div>
+      {/* 3 floating ambient orbs */}
+      <div className="pointer-events-none absolute -left-24 top-16 h-64 w-64 rounded-full bg-sky-500/35 blur-3xl landing-floating" aria-hidden="true" />
+      <div className="pointer-events-none absolute -right-24 bottom-24 h-64 w-64 rounded-full bg-purple-500/35 blur-3xl landing-floating" style={{ animationDelay: "1.8s" }} aria-hidden="true" />
+      <div className="pointer-events-none absolute bottom-10 left-1/3 h-64 w-64 rounded-full bg-emerald-400/25 blur-3xl landing-floating" style={{ animationDelay: "3.2s" }} aria-hidden="true" />
+
+      {/* Responsive top bar (fixes reference mobile pill collision!) */}
+      <header className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-black/40 px-3 py-1 font-mono text-[11px] font-medium text-sky-300 backdrop-blur-md">
+            <span className="h-1.5 w-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.9)]" />
+            Qiskit Aer 0.18.4 · Cryo-Sim
+          </span>
+          <span className="hidden items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-medium text-emerald-300 backdrop-blur-md sm:inline-flex">
+            Neon Postgres · Live
+          </span>
         </div>
 
-        <div className="sci-panel flex min-w-0 flex-col overflow-hidden lg:col-span-4">
-          <div className="border-b border-line px-4 py-3">
-            <h2 className="font-serif text-lg font-semibold text-ink">Additional Modules</h2>
-          </div>
-          <div className="divide-y divide-line">
-            {[
-              { href: "/impact-lab", title: "Impact QAOA Lab", desc: "Weighted MaxCut civic optimization." },
-              { href: "/impact", title: "Live Telemetry", desc: "Database-backed platform usage counts." },
-              { href: "/instructor", title: "Faculty Console", desc: "Cohort misconception heatmap." },
-              { href: "/requests", title: "Submit Request", desc: "Faculty verification and access requests." },
-            ].map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="group flex items-center justify-between gap-2 px-4 py-3 transition hover:bg-subtle"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-ink group-hover:text-accent">{item.title}</p>
-                  <p className="text-xs text-ink-muted">{item.desc}</p>
-                </div>
-                <ArrowUpRightIcon className="h-3.5 w-3.5 shrink-0 text-ink-subtle group-hover:text-accent" />
-              </Link>
-            ))}
-          </div>
+        <Link
+          href="/auth"
+          className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/40 px-4 py-1.5 text-xs font-medium text-white backdrop-blur-md transition hover:border-sky-400/60 hover:bg-sky-500/20"
+        >
+          Sign In <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+      </header>
+
+      {/* Center hero */}
+      <main className="relative z-10 mx-auto my-auto flex max-w-4xl flex-col items-center py-12 text-center">
+        <h1 className="text-5xl font-bold leading-none tracking-tight sm:text-8xl md:text-9xl">
+          <span className="block text-white">QLearn</span>
+          <span
+            className="landing-text-stroke landing-glitch mt-1 block"
+            data-text="Quantum AI"
+          >
+            Quantum AI
+          </span>
+        </h1>
+
+        <p className="mt-6 max-w-2xl text-base leading-relaxed text-slate-200 sm:text-xl md:text-2xl">
+          Learn Quantum Computing · Build 3D Circuits · Simulate &amp; Understand with AI
+        </p>
+
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <Link
+            href="/overview"
+            className="landing-btn-shine inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-slate-950 shadow-[0_0_24px_rgba(255,255,255,0.28)] transition hover:bg-sky-100"
+          >
+            Enter Workspace <ArrowRight className="h-4 w-4" />
+          </Link>
+          <Link
+            href="/circuit-lab"
+            className="landing-btn-shine inline-flex items-center gap-2 rounded-full border border-white/30 bg-black/30 px-6 py-3 text-sm font-semibold text-white backdrop-blur-md transition hover:border-sky-400/70 hover:bg-sky-500/15"
+          >
+            Open 3D Circuit Lab
+          </Link>
         </div>
-      </section>
+      </main>
+
+      {/* Bottom bounce cue */}
+      <div className="relative z-10 flex justify-center">
+        <Link
+          href="/overview"
+          aria-label="Enter QLearn AI Workspace"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-black/35 text-slate-200 backdrop-blur-md transition hover:border-sky-400 hover:text-sky-300 motion-safe:animate-bounce"
+        >
+          <ArrowDown className="h-4 w-4" />
+        </Link>
+      </div>
     </div>
   );
 }

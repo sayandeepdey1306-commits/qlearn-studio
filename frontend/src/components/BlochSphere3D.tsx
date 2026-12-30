@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { ResetIcon as RotateCcw } from "@/components/Icons";
+import { RotateCcw } from "lucide-react";
 
 interface BlochSphere3DProps {
   x: number;
@@ -171,7 +171,7 @@ export default function BlochSphere3D({
             dominantBaseline="central"
             fill="var(--ink)"
             fontSize={size < 160 ? 9 : 11}
-            fontFamily="var(--font-mono), monospace"
+            fontFamily="var(--font-plex-mono), monospace"
           >
             |0⟩
           </text>
@@ -182,7 +182,7 @@ export default function BlochSphere3D({
             dominantBaseline="central"
             fill="var(--ink-muted)"
             fontSize={size < 160 ? 9 : 11}
-            fontFamily="var(--font-mono), monospace"
+            fontFamily="var(--font-plex-mono), monospace"
           >
             |1⟩
           </text>
@@ -193,7 +193,7 @@ export default function BlochSphere3D({
             dominantBaseline="central"
             fill="var(--ink-muted)"
             fontSize={size < 160 ? 8 : 10}
-            fontFamily="var(--font-mono), monospace"
+            fontFamily="var(--font-plex-mono), monospace"
           >
             X
           </text>
@@ -204,7 +204,7 @@ export default function BlochSphere3D({
             dominantBaseline="central"
             fill="var(--ink-muted)"
             fontSize={size < 160 ? 8 : 10}
-            fontFamily="var(--font-mono), monospace"
+            fontFamily="var(--font-plex-mono), monospace"
           >
             Y
           </text>
@@ -220,12 +220,14 @@ export default function BlochSphere3D({
                 stroke="var(--bloch-vec)"
                 strokeWidth={size < 160 ? 2.4 : 2.8}
                 strokeLinecap="round"
+                style={{ filter: "drop-shadow(0 0 6px rgba(52, 211, 153, 0.5))" }}
               />
               <circle
                 cx={tipX}
                 cy={tipY}
                 r={size < 160 ? 3.8 : 4.8}
                 fill="var(--bloch-vec)"
+                style={{ filter: "drop-shadow(0 0 6px rgba(52, 211, 153, 0.65))" }}
               />
             </>
           ) : (
@@ -235,7 +237,7 @@ export default function BlochSphere3D({
       </div>
       {isCollapsed && (
         <p className="mt-1.5 rounded border border-warn/25 bg-warn-soft px-2 py-1 text-center text-[10px] leading-snug text-warn">
-          Maximally entangled: reduced vector at origin (|r| = {computedR.toFixed(2)}).
+          Maximally entangled — reduced vector at origin (|r| = {computedR.toFixed(2)}).
         </p>
       )}
       {purity !== undefined && (

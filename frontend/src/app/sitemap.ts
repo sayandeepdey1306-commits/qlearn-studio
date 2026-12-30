@@ -7,6 +7,7 @@ const LAST_MODIFIED = new Date("2026-12-29T00:00:00.000Z");
 export default function sitemap(): MetadataRoute.Sitemap {
   const routes = [
     "",
+    "/overview",
     "/learn",
     "/learn/classical-bits-vs-qubits",
     "/learn/quantum-state-notation",

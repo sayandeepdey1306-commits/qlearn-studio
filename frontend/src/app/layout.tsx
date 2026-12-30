@@ -1,51 +1,46 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, Lora, Source_Sans_3 } from "next/font/google";
+import { IBM_Plex_Mono, Inter } from "next/font/google";
 import "./globals.css";
 import ActivityHeartbeat from "@/components/ActivityHeartbeat";
 import CookieConsent from "@/components/CookieConsent";
 import AppShell from "@/components/Navbar";
 import PwaRegister from "@/components/PwaRegister";
+import QuantumBackdrop from "@/components/QuantumBackdrop";
 
-const lora = Lora({
+const inter = Inter({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-heading",
-});
-
-const sourceSans = Source_Sans_3({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-body",
+  variable: "--font-inter",
 });
 
 const plexMono = IBM_Plex_Mono({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
-  variable: "--font-mono",
+  variable: "--font-plex-mono",
 });
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://qlearn-ai-web.vercel.app"),
   title: {
-    default: "QLearn AI: Quantum Computing Learning Platform",
+    default: "QLearn AI — Quantum Computing Workbench",
     template: "%s | QLearn AI",
   },
   description:
-    "Interactive quantum computing learning modules, Qiskit Aer circuit simulation, AST-validated code practice, and grounded tutoring in your browser.",
+    "Precision interactive quantum computing learning and Qiskit Aer simulation workbench with 3D Bloch visuals, canonical Circuit IR v1, AST-safe Code Lab, and grounded QT mentoring.",
   manifest: "/manifest.json",
   openGraph: {
     type: "website",
     siteName: "QLearn AI",
-    title: "QLearn AI: Quantum Computing Learning Platform",
+    title: "QLearn AI — Quantum Computing Workbench",
     description:
-      "Learn qubits, superposition, entanglement, and quantum algorithms with real Qiskit Aer simulations.",
-    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "QLearn AI quantum computing learning platform" }],
+      "Learn qubits, superposition, entanglement, and quantum algorithms with real Qiskit Aer simulations and interactive 3D visuals.",
+    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "QLearn AI quantum computing workbench" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "QLearn AI: Quantum Computing Learning Platform",
+    title: "QLearn AI — Quantum Computing Workbench",
     description:
-      "Interactive quantum computing modules, Circuit Lab, Code Lab, and grounded tutoring.",
+      "Interactive 3D quantum computing modules, Circuit Lab, Code Lab, and grounded QT tutoring.",
     images: ["/og-image.png"],
   },
   icons: {
@@ -58,8 +53,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#7a1c2b",
+  themeColor: "#040711",
 };
+
+const themeInitScript = `try{var t=localStorage.getItem('qlearn-theme-v2');if(t==='light'){document.documentElement.classList.add('light');document.documentElement.classList.remove('dark');}else{document.documentElement.classList.add('dark');document.documentElement.classList.remove('light');}}catch(e){document.documentElement.classList.add('dark');}`;
 
 export default function RootLayout({
   children,
@@ -69,12 +66,19 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${lora.variable} ${sourceSans.variable} ${plexMono.variable}`}
+      suppressHydrationWarning
+      className={`dark ${inter.variable} ${plexMono.variable}`}
     >
-      <body className="min-h-screen bg-canvas text-ink antialiased">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="min-h-screen bg-canvas cryo-grid-bg text-ink antialiased">
+        <QuantumBackdrop />
         <PwaRegister />
         <ActivityHeartbeat />
-        <AppShell>{children}</AppShell>
+        <div className="relative z-10">
+          <AppShell>{children}</AppShell>
+        </div>
         <CookieConsent />
       </body>
     </html>
