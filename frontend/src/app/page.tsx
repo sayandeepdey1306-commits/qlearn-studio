@@ -34,18 +34,8 @@ export default function LandingHeroPage() {
       <div className="pointer-events-none absolute -right-24 bottom-24 h-64 w-64 rounded-full bg-purple-500/35 blur-3xl landing-floating" style={{ animationDelay: "1.8s" }} aria-hidden="true" />
       <div className="pointer-events-none absolute bottom-10 left-1/3 h-64 w-64 rounded-full bg-emerald-400/25 blur-3xl landing-floating" style={{ animationDelay: "3.2s" }} aria-hidden="true" />
 
-      {/* Responsive top bar (fixes reference mobile pill collision!) */}
-      <header className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-black/40 px-3 py-1 font-mono text-[11px] font-medium text-sky-300 backdrop-blur-md">
-            <span className="h-1.5 w-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.9)]" />
-            Qiskit Aer 0.18.4 · Cryo-Sim
-          </span>
-          <span className="hidden items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-medium text-emerald-300 backdrop-blur-md sm:inline-flex">
-            Neon Postgres · Live
-          </span>
-        </div>
-
+      {/* Top bar */}
+      <header className="relative z-10 flex items-center justify-end gap-3">
         <Link
           href="/auth"
           className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/40 px-4 py-1.5 text-xs font-medium text-white backdrop-blur-md transition hover:border-sky-400/60 hover:bg-sky-500/20"
