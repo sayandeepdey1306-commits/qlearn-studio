@@ -15,9 +15,38 @@ interface MentorDrawerProps {
   compact?: boolean;
 }
 
+/** Convert residual simple LaTeX math tokens to crisp Unicode without innerHTML. */
+function cleanResidualLatex(text: string): string {
+  return text
+    .replace(/\$\$([^$]+)\$\$/g, (_, inner: string) => inner.trim())
+    .replace(/\$([^$\n]+)\$/g, (_, inner: string) => inner.trim())
+    .replace(/\\ket\{([^{}]+)\}/g, "|$1⟩")
+    .replace(/\\bra\{([^{}]+)\}/g, "⟨$1|")
+    .replace(/\\sqrt\{([^{}]+)\}/g, "√$1")
+    .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, "($1)/($2)")
+    .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, "($1)/($2)")
+    .replaceAll("\\langle", "⟨")
+    .replaceAll("\\rangle", "⟩")
+    .replaceAll("\\otimes", "⊗")
+    .replaceAll("\\oplus", "⊕")
+    .replaceAll("\\pi", "π")
+    .replaceAll("\\theta", "θ")
+    .replaceAll("\\phi", "φ")
+    .replaceAll("\\psi", "ψ")
+    .replaceAll("\\Phi", "Φ")
+    .replaceAll("\\Psi", "Ψ")
+    .replaceAll("\\approx", "≈")
+    .replaceAll("\\times", "×")
+    .replaceAll("\\cdot", "·")
+    .replaceAll("\\pm", "±")
+    .replaceAll("\\rightarrow", "→")
+    .replaceAll("\\to", "→");
+}
+
 /** Safe minimal inline markdown renderer (no dangerouslySetInnerHTML). */
 function renderSafeInline(text: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  const cleaned = cleanResidualLatex(text);
+  const parts = cleaned.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g);
   return parts.map((part, idx) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return (
@@ -31,6 +60,13 @@ function renderSafeInline(text: string) {
         <code key={idx} className="rounded bg-subtle px-1 py-0.5 font-mono text-[11px] text-ink">
           {part.slice(1, -1)}
         </code>
+      );
+    }
+    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
+      return (
+        <em key={idx} className="italic text-ink">
+          {part.slice(1, -1)}
+        </em>
       );
     }
     return <span key={idx}>{part}</span>;
@@ -256,10 +292,23 @@ export default function MentorDrawer({
             </p>
             <div className="space-y-1.5 text-xs leading-relaxed text-ink-muted">
               <ModeLine mode={item.res.mode} label={item.res.mode_label} />
+              {item.res.grounding_verified === false && (
+                <p className="rounded border border-warn/30 bg-warn-soft px-2 py-1 text-[11px] text-warn" role="status">
+                  Automated grounding check flagged a possible count or unrun-circuit mismatch in this reply. Cross-check against the Qiskit Aer simulator output.
+                </p>
+              )}
               <div className="space-y-1 whitespace-pre-line">
-                {item.res.answer.split("\n").map((line, i) => (
-                  <p key={i}>{renderSafeInline(line)}</p>
-                ))}
+                {item.res.answer.split("\n").map((line, i) => {
+                  const trimmed = line.trim();
+                  if (/^[-*]\s+/.test(trimmed)) {
+                    return (
+                      <p key={i} className="pl-3 -indent-2">
+                        • {renderSafeInline(trimmed.replace(/^[-*]\s+/, ""))}
+                      </p>
+                    );
+                  }
+                  return <p key={i}>{renderSafeInline(line)}</p>;
+                })}
               </div>
               {item.res.learning_steps.length > 0 && (
                 <ol className="mt-2 list-decimal space-y-1 pl-4 text-[11px] text-ink">

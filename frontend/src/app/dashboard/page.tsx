@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AwardIcon as Award, CheckCircleIcon as CheckCircle2, ExternalLinkIcon as ExternalLink, EditIcon as Pencil, TrashIcon as Trash2 } from "@/components/Icons";
-import { api, ApiError, getStoredUser, saveAuth } from "@/lib/api";
+import { api, ApiError, saveAuth } from "@/lib/api";
 import type { LessonSummary, SavedCircuit } from "@/lib/types";
 
 export default function DashboardPage() {
@@ -19,15 +19,11 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
 
   const loadData = async () => {
-    const cached = getStoredUser();
-    if (!cached) {
-      setAuthed(false);
-      setLoading(false);
-      return;
-    }
     try {
-      const [progRes, circRes, lessonRes, reqRes, tickRes] = await Promise.all([
-        api.getProgress(),
+      // AUD-01: Probe /api/v1/progress directly so OAuth HttpOnly cookie sessions work before localStorage is populated
+      const progRes = await api.getProgress();
+      saveAuth(undefined, progRes.user);
+      const [circRes, lessonRes, reqRes, tickRes] = await Promise.all([
         api.getCircuits(),
         api.getLessons(),
         api.getMyRequests().catch(() => ({ requests: [] })),

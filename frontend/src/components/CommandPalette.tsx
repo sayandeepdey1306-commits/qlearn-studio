@@ -23,6 +23,7 @@ import {
   UsersIcon,
   WifiOffIcon,
 } from "@/components/Icons";
+import { getStoredUser } from "@/lib/api";
 
 interface CommandItem {
   id: string;
@@ -44,13 +45,21 @@ export default function CommandPalette({
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    const syncRole = () => setIsAdmin(getStoredUser()?.role === "admin");
+    syncRole();
+    window.addEventListener("qlearn-auth-changed", syncRole);
+    return () => window.removeEventListener("qlearn-auth-changed", syncRole);
+  }, [open]);
 
   const items = useMemo<CommandItem[]>(() => {
     const go = (href: string) => () => {
       onClose();
       router.push(href);
     };
-    return [
+    const base: CommandItem[] = [
       { id: "home", label: "Overview", hint: "Homepage", group: "Navigation", icon: HomeIcon, action: go("/") },
       { id: "dash", label: "Dashboard", hint: "Progress & saved circuits", group: "Navigation", icon: DashboardIcon, action: go("/dashboard") },
       { id: "mentor", label: "QT Mentor", hint: "Grounded tutor", group: "Navigation", icon: ChatIcon, action: go("/mentor") },
@@ -65,7 +74,6 @@ export default function CommandPalette({
       { id: "faculty", label: "Faculty Console", hint: "Educator analytics", group: "Platform", icon: UsersIcon, action: go("/instructor") },
       { id: "support", label: "Support", hint: "Help & ticket submission", group: "Platform", icon: SupportIcon, action: go("/support") },
       { id: "requests", label: "Submit Request", hint: "Verification & access requests", group: "Platform", icon: InboxIcon, action: go("/requests") },
-      { id: "admin", label: "Admin Console", hint: "Separate administrator login", group: "Platform", icon: ShieldIcon, action: go("/admin/login") },
       { id: "offline", label: "Offline Guide", hint: "Local fallback mode", group: "Platform", icon: WifiOffIcon, action: go("/offline") },
       { id: "algos", label: "All Algorithms", hint: "16 domains", group: "Algorithms", icon: AlgoIcon, action: go("/algorithms") },
       { id: "dj", label: "Deutsch-Jozsa", hint: "Oracle", group: "Algorithms", icon: AlgoIcon, action: go("/algorithms/deutsch-jozsa") },
@@ -75,7 +83,18 @@ export default function CommandPalette({
       { id: "vqe", label: "VQE (H2)", hint: "Chemistry", group: "Algorithms", icon: AlgoIcon, action: go("/algorithms/vqe") },
       { id: "bv", label: "Bernstein-Vazirani", hint: "Hidden bitstring", group: "Algorithms", icon: AlgoIcon, action: go("/algorithms/bernstein-vazirani") },
     ];
-  }, [onClose, router]);
+    if (isAdmin) {
+      base.splice(14, 0, {
+        id: "admin",
+        label: "Admin Console",
+        hint: "Administrator governance",
+        group: "Platform",
+        icon: ShieldIcon,
+        action: go("/admin"),
+      });
+    }
+    return base;
+  }, [isAdmin, onClose, router]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

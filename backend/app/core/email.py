@@ -61,7 +61,13 @@ def send_password_reset_email(to_email: str, code: str, expires_minutes: int = 1
             msg["To"] = to_email
             msg.set_content(body_text)
 
-            if settings.smtp_use_tls:
+            if settings.smtp_port == 465:
+                context = ssl.create_default_context()
+                with smtplib.SMTP_SSL(settings.smtp_host.strip(), settings.smtp_port, context=context, timeout=10) as server:
+                    if settings.smtp_username.strip():
+                        server.login(settings.smtp_username.strip(), settings.smtp_password)
+                    server.send_message(msg)
+            elif settings.smtp_use_tls:
                 context = ssl.create_default_context()
                 with smtplib.SMTP(settings.smtp_host.strip(), settings.smtp_port, timeout=10) as server:
                     server.starttls(context=context)

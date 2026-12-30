@@ -616,6 +616,7 @@ export const api = {
         details: string;
         status: string;
         priority: string;
+        assigned_admin_id?: string | null;
         internal_notes: string;
         created_at: string | null;
       };

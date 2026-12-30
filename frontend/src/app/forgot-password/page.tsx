@@ -77,9 +77,10 @@ export default function ForgotPasswordPage() {
           </button>
         </form>
 
-        <div className="flex items-center justify-between border-t border-line pt-4 text-xs text-ink-muted">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4 text-xs text-ink-muted">
           <Link href="/auth" className="hover:text-accent">Back to Sign In</Link>
           <Link href="/reset-password" className="hover:text-accent">Already have a code?</Link>
+          <Link href="/support" className="hover:text-accent">Need help?</Link>
         </div>
       </div>
     </div>

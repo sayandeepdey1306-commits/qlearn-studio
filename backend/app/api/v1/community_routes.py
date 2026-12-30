@@ -6,7 +6,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, asc, desc, or_
+from sqlalchemy import and_, asc, desc, func, or_
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -275,23 +275,31 @@ def list_my_platform_requests(
     }
 
 
+def active_announcements_filter(now: datetime):
+    """Shared SQLAlchemy filter for publicly active announcements (used by public API & admin overview)."""
+    return and_(
+        or_(
+            Announcement.status == "published",
+            and_(
+                Announcement.status == "scheduled",
+                Announcement.scheduled_for.is_not(None),
+                Announcement.scheduled_for <= now,
+            ),
+        ),
+        or_(Announcement.expires_at.is_(None), Announcement.expires_at > now),
+    )
+
+
 @router.get("/announcements")
 def list_active_announcements(db: Session = Depends(get_db)):
     now = datetime.now(timezone.utc)
     rows = (
         db.query(Announcement)
-        .filter(
-            or_(
-                Announcement.status == "published",
-                and_(
-                    Announcement.status == "scheduled",
-                    Announcement.scheduled_for.is_not(None),
-                    Announcement.scheduled_for <= now,
-                ),
-            ),
-            or_(Announcement.expires_at.is_(None), Announcement.expires_at > now),
+        .filter(active_announcements_filter(now))
+        .order_by(
+            desc(Announcement.priority),
+            desc(func.coalesce(Announcement.published_at, Announcement.scheduled_for, Announcement.created_at)),
         )
-        .order_by(desc(Announcement.priority), desc(Announcement.published_at), desc(Announcement.created_at))
         .limit(10)
         .all()
     )

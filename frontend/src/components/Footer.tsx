@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CookiePreferencesButton } from "@/components/CookieConsent";
 
 export default function Footer() {
   const year = new Date().getFullYear();
@@ -16,7 +17,7 @@ export default function Footer() {
             Interactive quantum computing learning platform powered by real Qiskit Aer simulation, AST-validated code parsing, and grounded tutoring.
           </p>
           <p className="text-[11px] text-ink-subtle">
-            Copyright {year} QLearn AI. All rights reserved.
+            Copyright <span suppressHydrationWarning>{year}</span> QLearn AI. All rights reserved.
           </p>
         </div>
 
@@ -46,6 +47,7 @@ export default function Footer() {
               <li><Link href="/requests" className="hover:text-accent">Submit Request</Link></li>
               <li><Link href="/privacy" className="hover:text-accent">Privacy Policy</Link></li>
               <li><Link href="/terms" className="hover:text-accent">Terms & Conditions</Link></li>
+              <li><CookiePreferencesButton /></li>
             </ul>
           </div>
         </div>

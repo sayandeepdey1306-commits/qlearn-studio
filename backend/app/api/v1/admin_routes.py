@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import asc, desc, func, or_
 from sqlalchemy.orm import Session
 
+from app.api.v1.community_routes import active_announcements_filter
 from app.core.audit import record_admin_audit
 from app.core.database import get_db
 from app.core.security import require_admin
@@ -137,7 +138,7 @@ def admin_overview(
     )
     pending_requests = db.query(PlatformRequest).filter(PlatformRequest.status.in_(["pending", "under_review"])).count()
     open_tickets = db.query(SupportTicket).filter(SupportTicket.status.in_(["open", "in_progress"])).count()
-    published_announcements = db.query(Announcement).filter(Announcement.status == "published").count()
+    published_announcements = db.query(Announcement).filter(active_announcements_filter(now)).count()
 
     recent_logs = (
         db.query(AdminAuditLog)
@@ -474,7 +475,9 @@ def admin_update_request(
             raise HTTPException(status_code=422, detail="Invalid request status.")
         r.status = payload.status
         changes["status"] = {"from": old_status, "to": payload.status}
-    if payload.priority is not None and payload.priority in {"low", "normal", "high"}:
+    if payload.priority is not None:
+        if payload.priority not in {"low", "normal", "high"}:
+            raise HTTPException(status_code=422, detail="Invalid request priority.")
         r.priority = payload.priority
         changes["priority"] = payload.priority
     if payload.assigned_admin_id is not None:
@@ -484,14 +487,15 @@ def admin_update_request(
         r.internal_notes = payload.internal_notes.strip()
         changes["internal_notes_updated"] = True
 
-    if payload.status is not None and payload.status != old_status or payload.history_note:
+    cleaned_hist_note = (payload.history_note or "").strip()
+    if (payload.status is not None and payload.status != old_status) or cleaned_hist_note:
         db.add(
             RequestHistory(
                 request_id=r.id,
                 actor_user_id=admin.id,
                 from_status=old_status,
                 to_status=r.status,
-                note=(payload.history_note or f"Status changed to {r.status}.").strip(),
+                note=cleaned_hist_note or f"Status changed to {r.status}.",
             )
         )
 
@@ -668,16 +672,20 @@ def admin_update_announcement(
         ann.category = payload.category
     if payload.priority is not None:
         ann.priority = payload.priority
-    if payload.scheduled_for is not None:
+    if "scheduled_for" in payload.model_fields_set:
         ann.scheduled_for = _parse_iso(payload.scheduled_for)
-    if payload.expires_at is not None:
+    if "expires_at" in payload.model_fields_set:
         ann.expires_at = _parse_iso(payload.expires_at)
     if payload.status is not None:
         if payload.status not in _VALID_ANNOUNCEMENT_STATUSES:
             raise HTTPException(status_code=422, detail="Invalid announcement status.")
+        was_scheduled = ann.status == "scheduled"
         ann.status = payload.status
-        if payload.status == "published" and ann.published_at is None:
-            ann.published_at = now
+        if payload.status == "published":
+            if ann.published_at is None:
+                ann.published_at = now
+            if was_scheduled and "scheduled_for" not in payload.model_fields_set:
+                ann.scheduled_for = None
     if ann.status == "scheduled" and ann.scheduled_for is None:
         raise HTTPException(status_code=422, detail="Scheduled announcements require a scheduled_for datetime.")
     if ann.scheduled_for and ann.expires_at:

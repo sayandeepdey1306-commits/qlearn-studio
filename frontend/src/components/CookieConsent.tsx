@@ -22,6 +22,18 @@ export function getCookieConsent(): CookieConsentState | null {
   }
 }
 
+export function CookiePreferencesButton() {
+  return (
+    <button
+      type="button"
+      onClick={() => window.dispatchEvent(new Event("qlearn-open-cookie-prefs"))}
+      className="hover:text-accent"
+    >
+      Cookie Preferences
+    </button>
+  );
+}
+
 export default function CookieConsent() {
   const [visible, setVisible] = useState(false);
   const [showPrefs, setShowPrefs] = useState(false);
@@ -31,7 +43,17 @@ export default function CookieConsent() {
     const existing = getCookieConsent();
     if (!existing) {
       setVisible(true);
+    } else {
+      setAnalyticsEnabled(Boolean(existing.analytics));
     }
+    const onOpen = () => {
+      const current = getCookieConsent();
+      setAnalyticsEnabled(Boolean(current?.analytics));
+      setShowPrefs(true);
+      setVisible(true);
+    };
+    window.addEventListener("qlearn-open-cookie-prefs", onOpen);
+    return () => window.removeEventListener("qlearn-open-cookie-prefs", onOpen);
   }, []);
 
   const save = (analytics: boolean) => {
@@ -76,7 +98,7 @@ export default function CookieConsent() {
                 <strong className="text-ink">Essential cookies</strong>
                 <span className="block text-ink-subtle">Required for sign-in sessions and CSRF protection.</span>
               </span>
-              <input type="checkbox" checked disabled className="mt-1 accent-[#7a1c2b]" />
+              <input type="checkbox" checked disabled className="mt-1 accent-accent" />
             </label>
             <label className="flex items-start justify-between gap-3">
               <span>
@@ -87,7 +109,7 @@ export default function CookieConsent() {
                 type="checkbox"
                 checked={analyticsEnabled}
                 onChange={(e) => setAnalyticsEnabled(e.target.checked)}
-                className="mt-1 accent-[#7a1c2b]"
+                className="mt-1 accent-accent"
               />
             </label>
           </div>

@@ -51,12 +51,17 @@ export default function RequestsPage() {
   }, []);
 
   useEffect(() => {
-    const user = getStoredUser();
-    if (user) {
-      setName(user.full_name || "");
-      setEmail(user.email || "");
-    }
-    void loadMine();
+    const syncAuth = () => {
+      const user = getStoredUser();
+      if (user) {
+        setName((prev) => prev || user.full_name || "");
+        setEmail((prev) => prev || user.email || "");
+      }
+      void loadMine();
+    };
+    syncAuth();
+    window.addEventListener("qlearn-auth-changed", syncAuth);
+    return () => window.removeEventListener("qlearn-auth-changed", syncAuth);
   }, [loadMine]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -245,6 +250,7 @@ export default function RequestsPage() {
                 </div>
                 <p className="font-mono text-[11px] text-ink-subtle">
                   Ref {r.ref} · {r.request_type.replace(/_/g, " ")} · priority: {r.priority}
+                  {r.created_at ? ` · ${new Date(r.created_at).toLocaleString()}` : ""}
                 </p>
                 <p className="text-ink-muted">{r.details}</p>
                 {r.history.length > 0 && (

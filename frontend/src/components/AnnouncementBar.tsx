@@ -17,18 +17,25 @@ export default function AnnouncementBar() {
 
   useEffect(() => {
     let active = true;
-    api
-      .getAnnouncements()
-      .then((res) => {
-        if (active && Array.isArray(res.announcements)) {
-          setItems(res.announcements);
-        }
-      })
-      .catch(() => {
-        // Silent failure: never show fake announcements
-      });
+    const load = (resetDismiss = false) => {
+      api
+        .getAnnouncements()
+        .then((res) => {
+          if (active && Array.isArray(res.announcements)) {
+            setItems(res.announcements);
+            if (resetDismiss) setDismissed(false);
+          }
+        })
+        .catch(() => {
+          // Silent failure: never show fake announcements
+        });
+    };
+    load();
+    const onChanged = () => load(true);
+    window.addEventListener("qlearn-announcements-changed", onChanged);
     return () => {
       active = false;
+      window.removeEventListener("qlearn-announcements-changed", onChanged);
     };
   }, []);
 

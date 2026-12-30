@@ -413,6 +413,11 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
         )
 
     user = db.query(User).filter(User.email == email).first()
+    if user and user.role == "admin":
+        # AUD-07: Admin password recovery is blocked from public email OTP flow (use out-of-band CLI/env rotation)
+        record_admin_audit(db, actor=user, action="admin.forgot_password_blocked", target_type="auth", outcome="denied")
+        db.commit()
+        return {"message": "If an account exists for that email, a single-use verification code has been sent."}
     if user and getattr(user, "account_status", "active") == "active":
         now = datetime.now(timezone.utc)
         # SEC-07: Per-account 60s resend cooldown to prevent inbox bombing / reset DoS
@@ -463,6 +468,10 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db))
 
     user = db.query(User).filter(User.email == email).first()
     if not user or getattr(user, "account_status", "active") != "active":
+        raise HTTPException(status_code=400, detail="Invalid or expired verification code.")
+    if user.role == "admin":
+        record_admin_audit(db, actor=user, action="admin.reset_password_blocked", target_type="auth", outcome="denied")
+        db.commit()
         raise HTTPException(status_code=400, detail="Invalid or expired verification code.")
 
     now = datetime.now(timezone.utc)
@@ -771,7 +780,25 @@ def oauth_callback(
         return _oauth_error_redirect(base, "oauth_link_conflict")
     db.refresh(user)
 
+    # AUD-08: Revoke any existing qlearn_session JWT before switching session via OAuth
+    prior_raw = request.cookies.get(settings.auth_cookie_name)
+    if prior_raw:
+        try:
+            prior_payload = decode_token(prior_raw)
+            prior_jti = prior_payload.get("jti")
+            prior_exp = prior_payload.get("exp")
+            if prior_jti and not db.query(RevokedToken).filter(RevokedToken.jti == prior_jti).first():
+                db.add(
+                    RevokedToken(
+                        jti=prior_jti,
+                        expires_at=datetime.fromtimestamp(prior_exp, tz=timezone.utc) if isinstance(prior_exp, (int, float)) else None,
+                    )
+                )
+        except Exception:
+            pass
+
     token, _, _ = create_access_token(user.id, user.email, user.token_version or 0)
+    db.commit()
     redirect = RedirectResponse(url=f"{base}/dashboard", status_code=302)
     _set_auth_cookie(redirect, token)
     return _clear_oauth_cookie(redirect)

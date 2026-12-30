@@ -158,10 +158,6 @@ def verify_totp_step(
     return matched
 
 
-def verify_totp_code(secret_b32: str, code: str, window: int = 1) -> bool:
-    return verify_totp_step(secret_b32, code, window=window) is not None
-
-
 def totp_provisioning_uri(secret_b32: str, email: str, issuer: str = "QLearn AI") -> str:
     from urllib.parse import quote
 

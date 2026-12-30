@@ -39,6 +39,7 @@ export default function AdminConsolePage() {
 
   const [overview, setOverview] = useState<Awaited<ReturnType<typeof api.adminOverview>> | null>(null);
   const [users, setUsers] = useState<Awaited<ReturnType<typeof api.adminUsers>>["users"]>([]);
+  const [assignableAdmins, setAssignableAdmins] = useState<Awaited<ReturnType<typeof api.adminUsers>>["users"]>([]);
   const [userSearch, setUserSearch] = useState("");
   const [userSearchApplied, setUserSearchApplied] = useState("");
   const [faculty, setFaculty] = useState<Awaited<ReturnType<typeof api.adminFaculty>>["faculty"]>([]);
@@ -50,6 +51,7 @@ export default function AdminConsolePage() {
   const [reqDetail, setReqDetail] = useState<Awaited<ReturnType<typeof api.adminRequestDetail>> | null>(null);
   const [reqNote, setReqNote] = useState("");
   const [reqAssignee, setReqAssignee] = useState("");
+  const [reqPriority, setReqPriority] = useState("normal");
   const [tickets, setTickets] = useState<Awaited<ReturnType<typeof api.adminSupport>>["tickets"]>([]);
   const [supportFilter, setSupportFilter] = useState("");
   const [supportNotes, setSupportNotes] = useState<Record<string, string>>({});
@@ -100,8 +102,9 @@ export default function AdminConsolePage() {
     try {
       const ov = await api.adminOverview();
       setOverview(ov);
-      const [uRes, fRes, rRes, sRes, aRes, lRes] = await Promise.all([
+      const [uRes, admRes, fRes, rRes, sRes, aRes, lRes] = await Promise.all([
         api.adminUsers({ q: userSearchApplied }),
+        api.adminUsers({ role: "admin", account_status: "active" }),
         api.adminFaculty(),
         api.adminRequests({ q: reqSearchApplied, status: reqFilter, sort: reqSort }),
         api.adminSupport(supportFilter || undefined),
@@ -109,6 +112,7 @@ export default function AdminConsolePage() {
         api.adminAuditLogs(),
       ]);
       setUsers(uRes.users);
+      setAssignableAdmins(admRes.users);
       setFaculty(fRes.faculty);
       setRequests(rRes.requests);
       setTickets(sRes.tickets);
@@ -141,7 +145,7 @@ export default function AdminConsolePage() {
     });
   };
 
-  const adminUsersList = users.filter((u) => u.role === "admin" && u.account_status === "active");
+  const adminUsersList = assignableAdmins;
 
   if (authError) {
     return (
@@ -279,7 +283,6 @@ export default function AdminConsolePage() {
                 <tr>
                   <th className="px-4 py-2.5">User</th>
                   <th className="px-4 py-2.5">Role</th>
-                  <th className="px-4 py-2.5">Status</th>
                   <th className="px-4 py-2.5">Presence</th>
                   <th className="px-4 py-2.5">Activity</th>
                   <th className="px-4 py-2.5">Account Status</th>
@@ -310,7 +313,6 @@ export default function AdminConsolePage() {
                         <option value="admin">admin</option>
                       </select>
                     </td>
-                    <td className="px-4 py-2.5 font-mono">{u.account_status}</td>
                     <td className="px-4 py-2.5">
                       <span className={`rounded border px-2 py-0.5 text-[11px] font-medium ${presenceBadge(u.presence)}`}>
                         {presenceLabel(u.presence)}
@@ -343,7 +345,7 @@ export default function AdminConsolePage() {
                   </tr>
                 ))}
                 {users.length === 0 && (
-                  <tr><td colSpan={6} className="px-4 py-6 text-center text-ink-subtle">No matching users found.</td></tr>
+                  <tr><td colSpan={5} className="px-4 py-6 text-center text-ink-subtle">No matching users found.</td></tr>
                 )}
               </tbody>
             </table>
@@ -380,41 +382,52 @@ export default function AdminConsolePage() {
                       <p className="text-[11px] text-ink-subtle">{f.email}</p>
                     </td>
                     <td className="px-4 py-2.5">
-                      {f.faculty_verified ? "Verified" : f.faculty_flagged ? "Flagged for review" : "Unverified"}
-                      <span className="ml-2 font-mono text-[10px] text-ink-subtle">({f.account_status})</span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={f.faculty_verified ? "font-medium text-ok" : "text-ink-muted"}>
+                          {f.faculty_verified ? "Verified" : "Unverified"}
+                        </span>
+                        {f.faculty_flagged && (
+                          <span className="rounded border border-warn/30 bg-warn-soft px-1.5 py-0.5 text-[10px] font-medium text-warn">
+                            Flagged for review
+                          </span>
+                        )}
+                        <span className="font-mono text-[10px] text-ink-subtle"> ({f.account_status})</span>
+                      </div>
                     </td>
                     <td className="px-4 py-2.5">
                       <span className={`rounded border px-2 py-0.5 text-[11px] font-medium ${presenceBadge(f.presence)}`}>
                         {presenceLabel(f.presence)}
                       </span>
                     </td>
-                    <td className="flex flex-wrap gap-1.5 px-4 py-2.5">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          void runMutation(async () => {
-                            await api.adminUpdateUser(f.id, { faculty_verified: !f.faculty_verified });
-                            await refresh();
-                          }, `Updated verification for ${f.full_name}.`)
-                        }
-                        className="sci-btn-secondary px-2.5 py-1 text-[11px]"
-                      >
-                        {f.faculty_verified ? "Unverify" : "Verify"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          void runMutation(async () => {
-                            await api.adminUpdateUser(f.id, { faculty_flagged: !f.faculty_flagged });
-                            await refresh();
-                          }, `Updated review flag for ${f.full_name}.`)
-                        }
-                        className="sci-btn-secondary px-2.5 py-1 text-[11px]"
-                      >
-                        {f.faculty_flagged ? "Clear flag" : "Flag"}
-                      </button>
+                    <td className="px-4 py-2.5">
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void runMutation(async () => {
+                              await api.adminUpdateUser(f.id, { faculty_verified: !f.faculty_verified });
+                              await refresh();
+                            }, `Updated verification for ${f.full_name}.`)
+                          }
+                          className="sci-btn-secondary px-2.5 py-1 text-[11px]"
+                        >
+                          {f.faculty_verified ? "Unverify" : "Verify"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void runMutation(async () => {
+                              await api.adminUpdateUser(f.id, { faculty_flagged: !f.faculty_flagged });
+                              await refresh();
+                            }, `Updated review flag for ${f.full_name}.`)
+                          }
+                          className="sci-btn-secondary px-2.5 py-1 text-[11px]"
+                        >
+                          {f.faculty_flagged ? "Clear flag" : "Flag"}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -466,7 +479,8 @@ export default function AdminConsolePage() {
                         const d = await api.adminRequestDetail(r.id);
                         setReqDetail(d);
                         setReqNote(d.request.internal_notes || "");
-                        setReqAssignee(r.assigned_admin_id || "");
+                        setReqAssignee(d.request.assigned_admin_id ?? r.assigned_admin_id ?? "");
+                        setReqPriority(d.request.priority || "normal");
                       })
                     }
                     className="flex w-full items-start justify-between gap-3 p-4 text-left text-xs hover:bg-subtle"
@@ -489,21 +503,53 @@ export default function AdminConsolePage() {
                   <div>
                     <p className="font-mono text-[10px] text-accent">{reqDetail.request.ref}</p>
                     <h3 className="font-serif text-base font-semibold text-ink">{reqDetail.request.subject}</h3>
-                    <p className="mt-1 text-ink-muted">{reqDetail.request.details}</p>
+                    <p className="mt-0.5 text-[11px] text-ink-subtle">
+                      {reqDetail.request.requester_name} ({reqDetail.request.requester_email}) · {reqDetail.request.request_type.replace(/_/g, " ")} · priority: {reqDetail.request.priority}
+                      {reqDetail.request.created_at ? ` · ${new Date(reqDetail.request.created_at).toLocaleString()}` : ""}
+                    </p>
+                    <p className="mt-1.5 text-ink-muted">{reqDetail.request.details}</p>
                   </div>
-                  <label className="block space-y-1">
-                    <span className="font-semibold text-ink">Assigned administrator</span>
-                    <select value={reqAssignee} onChange={(e) => setReqAssignee(e.target.value)} className="sci-input w-full px-2.5 py-1.5 text-xs">
-                      <option value="">Unassigned</option>
-                      {adminUsersList.map((adm) => (
-                        <option key={adm.id} value={adm.id}>{adm.full_name} ({adm.email})</option>
-                      ))}
-                    </select>
-                  </label>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <label className="block space-y-1">
+                      <span className="font-semibold text-ink">Assigned administrator</span>
+                      <select value={reqAssignee} onChange={(e) => setReqAssignee(e.target.value)} className="sci-input w-full px-2.5 py-1.5 text-xs">
+                        <option value="">Unassigned</option>
+                        {adminUsersList.map((adm) => (
+                          <option key={adm.id} value={adm.id}>{adm.full_name} ({adm.email})</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="font-semibold text-ink">Priority</span>
+                      <select value={reqPriority} onChange={(e) => setReqPriority(e.target.value)} className="sci-input w-full px-2.5 py-1.5 text-xs">
+                        <option value="low">Low</option>
+                        <option value="normal">Normal</option>
+                        <option value="high">High</option>
+                      </select>
+                    </label>
+                  </div>
                   <label className="block space-y-1">
                     <span className="font-semibold text-ink">Internal notes</span>
                     <textarea value={reqNote} onChange={(e) => setReqNote(e.target.value)} rows={3} className="sci-input w-full px-2.5 py-1.5 text-xs" />
                   </label>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void runMutation(async () => {
+                        await api.adminUpdateRequest(reqDetail.request.id, {
+                          priority: reqPriority,
+                          assigned_admin_id: reqAssignee,
+                          internal_notes: reqNote,
+                        });
+                        setReqDetail(await api.adminRequestDetail(reqDetail.request.id));
+                        await refresh();
+                      }, `Saved metadata for request ${reqDetail.request.ref}.`)
+                    }
+                    className="sci-btn-secondary px-3 py-1.5 text-[11px]"
+                  >
+                    Save Notes / Assignment
+                  </button>
                   <div className="flex flex-wrap gap-1.5">
                     {(["under_review", "approved", "rejected", "resolved"] as const).map((st) => (
                       <button
@@ -514,6 +560,7 @@ export default function AdminConsolePage() {
                           void runMutation(async () => {
                             await api.adminUpdateRequest(reqDetail.request.id, {
                               status: st,
+                              priority: reqPriority,
                               assigned_admin_id: reqAssignee,
                               internal_notes: reqNote,
                               history_note: `Set to ${st}.`,
@@ -530,11 +577,15 @@ export default function AdminConsolePage() {
                   </div>
                   <div className="border-t border-line pt-2">
                     <p className="mb-1 font-semibold text-ink">History</p>
-                    <ul className="space-y-1 text-[11px] text-ink-muted">
-                      {reqDetail.history.map((h) => (
-                        <li key={h.id}>{h.from_status || "new"} to <strong>{h.to_status}</strong>: {h.note}</li>
-                      ))}
-                    </ul>
+                    {reqDetail.history.length === 0 ? (
+                      <p className="text-[11px] text-ink-subtle">No status transitions recorded yet.</p>
+                    ) : (
+                      <ul className="space-y-1 text-[11px] text-ink-muted">
+                        {reqDetail.history.map((h) => (
+                          <li key={h.id}>{h.from_status || "new"} to <strong>{h.to_status}</strong>: {h.note}</li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 </div>
               )}
@@ -632,15 +683,20 @@ export default function AdminConsolePage() {
                   category: annForm.category,
                   priority: Number(annForm.priority),
                   status: annForm.status,
-                  scheduled_for: annForm.scheduled_for ? new Date(annForm.scheduled_for).toISOString() : undefined,
-                  expires_at: annForm.expires_at ? new Date(annForm.expires_at).toISOString() : undefined,
+                  scheduled_for: annForm.scheduled_for ? new Date(annForm.scheduled_for).toISOString() : "",
+                  expires_at: annForm.expires_at ? new Date(annForm.expires_at).toISOString() : "",
                 };
                 if (annForm.id) {
                   await api.adminUpdateAnnouncement(annForm.id, payload);
                 } else {
-                  await api.adminCreateAnnouncement(payload);
+                  await api.adminCreateAnnouncement({
+                    ...payload,
+                    scheduled_for: payload.scheduled_for || undefined,
+                    expires_at: payload.expires_at || undefined,
+                  });
                 }
                 setAnnForm(emptyAnn);
+                window.dispatchEvent(new Event("qlearn-announcements-changed"));
                 await refresh();
               }, annForm.id ? "Announcement updated." : "Announcement created.");
             }}
@@ -658,11 +714,11 @@ export default function AdminConsolePage() {
             </div>
             <div>
               <label htmlFor="ann-title" className="mb-1 block font-semibold text-ink">Title</label>
-              <input id="ann-title" required value={annForm.title} onChange={(e) => setAnnForm({ ...annForm, title: e.target.value })} placeholder="Announcement headline" className="sci-input w-full px-3 py-1.5 text-xs" />
+              <input id="ann-title" required minLength={3} maxLength={200} value={annForm.title} onChange={(e) => setAnnForm({ ...annForm, title: e.target.value })} placeholder="Announcement headline" className="sci-input w-full px-3 py-1.5 text-xs" />
             </div>
             <div>
               <label htmlFor="ann-content" className="mb-1 block font-semibold text-ink">Content</label>
-              <textarea id="ann-content" required rows={3} value={annForm.content} onChange={(e) => setAnnForm({ ...annForm, content: e.target.value })} placeholder="Announcement details" className="sci-input w-full px-3 py-1.5 text-xs" />
+              <textarea id="ann-content" required minLength={5} maxLength={2000} rows={3} value={annForm.content} onChange={(e) => setAnnForm({ ...annForm, content: e.target.value })} placeholder="Announcement details" className="sci-input w-full px-3 py-1.5 text-xs" />
             </div>
             <div className="grid grid-cols-3 gap-2">
               <div>
@@ -694,8 +750,10 @@ export default function AdminConsolePage() {
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div>
-                <label htmlFor="ann-scheduled" className="mb-1 block text-[10px] font-semibold text-ink-subtle">Scheduled for (optional)</label>
-                <input id="ann-scheduled" type="datetime-local" value={annForm.scheduled_for} onChange={(e) => setAnnForm({ ...annForm, scheduled_for: e.target.value })} className="sci-input w-full px-2 py-1.5 text-xs" />
+                <label htmlFor="ann-scheduled" className="mb-1 block text-[10px] font-semibold text-ink-subtle">
+                  Scheduled for {annForm.status === "scheduled" ? "(required)" : "(optional)"}
+                </label>
+                <input id="ann-scheduled" type="datetime-local" required={annForm.status === "scheduled"} value={annForm.scheduled_for} onChange={(e) => setAnnForm({ ...annForm, scheduled_for: e.target.value })} className="sci-input w-full px-2 py-1.5 text-xs" />
               </div>
               <div>
                 <label htmlFor="ann-expires" className="mb-1 block text-[10px] font-semibold text-ink-subtle">Expires at (optional)</label>
@@ -741,6 +799,7 @@ export default function AdminConsolePage() {
                         onClick={() =>
                           void runMutation(async () => {
                             await api.adminUpdateAnnouncement(a.id, { status: a.status === "published" ? "unpublished" : "published" });
+                            window.dispatchEvent(new Event("qlearn-announcements-changed"));
                             await refresh();
                           }, a.status === "published" ? "Announcement unpublished." : "Announcement published.")
                         }
@@ -755,10 +814,11 @@ export default function AdminConsolePage() {
                           void runMutation(async () => {
                             await api.adminDeleteAnnouncement(a.id);
                             if (annForm.id === a.id) setAnnForm(emptyAnn);
+                            window.dispatchEvent(new Event("qlearn-announcements-changed"));
                             await refresh();
                           }, "Announcement deleted.")
                         }
-                        className="rounded border border-err/30 px-2 py-0.5 text-[11px] text-err"
+                        className="rounded border border-err/30 px-2 py-0.5 text-[11px] text-err hover:bg-err-soft"
                       >
                         Delete
                       </button>

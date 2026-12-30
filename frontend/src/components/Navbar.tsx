@@ -91,13 +91,15 @@ function getBreadcrumb(pathname: string): string {
   if (pathname === "/terms") return "Terms & Conditions";
   if (pathname === "/requests") return "Submit Request";
   if (pathname === "/offline") return "Offline Guide";
+  if (pathname === "/_not-found") return "Not Found";
   const match = ALL_NAV_ITEMS.find((i) => i.href === pathname);
-  return match ? match.label : pathname.replace("/", "");
+  return match ? match.label : "Not Found";
 }
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [mounted, setMounted] = useState(false);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -105,8 +107,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [offline, setOffline] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
     const sync = () => setUser(getStoredUser());
     sync();
+    // AUD-01: OAuth HttpOnly cookie sessions hydrate via /dashboard (api.getProgress -> saveAuth);
+    // probe /api/v1/auth/me only when a cached profile exists to avoid 401 console errors on public pages.
     if (getStoredUser()) {
       api.getMe().then((res) => saveAuth(undefined, res.user)).catch(() => undefined);
     }
@@ -146,8 +151,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     router.push("/");
   };
 
-  const isActive = (href: string) =>
-    href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
+  const isActive = (href: string) => {
+    if (href === "/") return pathname === "/";
+    if (pathname === href) return true;
+    return mounted && pathname.startsWith(href + "/");
+  };
 
   const isWorkspaceRoute = pathname === "/circuit-lab" || pathname === "/code-lab";
   const crumb = getBreadcrumb(pathname);
@@ -408,12 +416,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <Link
-              href="/support"
-              className="hidden rounded border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-muted hover:border-accent hover:text-accent sm:inline-flex"
-            >
-              Support
-            </Link>
+            {pathname !== "/support" && (
+              <Link
+                href="/support"
+                className="hidden rounded border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-muted hover:border-accent hover:text-accent sm:inline-flex"
+              >
+                Support
+              </Link>
+            )}
             {pathname !== "/mentor" && (
               <Link
                 href="/mentor"

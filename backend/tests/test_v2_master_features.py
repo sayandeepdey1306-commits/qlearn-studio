@@ -554,3 +554,176 @@ def test_cross_module_role_matrix_status_reflection_and_duplicates(tmp_path):
 
     assert client.patch(f"/api/v1/admin/users/{alice_id}", headers=adm_hdr, json={"faculty_flagged": True}).status_code == 200
     assert client.get("/api/v1/instructor/analytics", headers=alice_hdr2).status_code == 403
+
+
+def test_audit_regressions_announcements_requests_admin_recovery_and_mentor(tmp_path):
+    """Covers AUD-03, AUD-04/05/06, AUD-07, AUD-10, and AUD-12 regression fixes."""
+    import asyncio
+    from app.quantum.mentor import (
+        _latex_to_unicode,
+        _verify_live_response_grounding,
+        generate_mentor_response,
+    )
+
+    client, SessionLocal = _make_client(tmp_path)
+    _create_user(SessionLocal, "aud-admin@example.edu", role="admin")
+    adm_tok = client.post(
+        "/api/v1/auth/admin/login",
+        json={"email": "aud-admin@example.edu", "password": "StrongPass123!"},
+    ).json()["access_token"]
+    adm_hdr = {"Authorization": f"Bearer {adm_tok}"}
+
+    # AUD-07: Admin role silently blocked from forgot-password and reset-password even with email configured + token row
+    db = SessionLocal()
+    adm_row = db.query(User).filter(User.email == "aud-admin@example.edu").first()
+    db.add(
+        PasswordResetToken(
+            user_id=adm_row.id,
+            code_hash=hash_secret_code("123456", purpose="password-reset"),
+            attempts=0,
+            max_attempts=5,
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
+        )
+    )
+    db.commit()
+    db.close()
+
+    with patch("app.api.v1.auth.send_password_reset_email") as mock_send, \
+         patch.object(get_settings(), "resend_api_key", "re_test_key"), \
+         patch.object(get_settings(), "resend_from_email", "noreply@example.edu"):
+        fp = client.post("/api/v1/auth/forgot-password", json={"email": "aud-admin@example.edu"})
+        assert fp.status_code == 200
+        mock_send.assert_not_called()
+        rp = client.post(
+            "/api/v1/auth/reset-password",
+            json={"email": "aud-admin@example.edu", "code": "123456", "new_password": "NewStrongPassword99!"},
+        )
+        assert rp.status_code == 400
+
+    # AUD-03 & AUD-12: Clear scheduled_for/expires_at via "" and exclude expired from admin overview count
+    now = datetime.now(timezone.utc)
+    future = (now + timedelta(days=2)).isoformat()
+    later = (now + timedelta(days=5)).isoformat()
+    created = client.post(
+        "/api/v1/admin/announcements",
+        headers=adm_hdr,
+        json={
+            "title": "Scheduled Banner",
+            "content": "Will transition to published cleanly.",
+            "category": "event",
+            "priority": 2,
+            "status": "scheduled",
+            "scheduled_for": future,
+            "expires_at": later,
+        },
+    )
+    assert created.status_code == 201
+    ann_id = created.json()["id"]
+
+    # Expired published notice must NOT be counted in overview or returned publicly
+    client.post(
+        "/api/v1/admin/announcements",
+        headers=adm_hdr,
+        json={
+            "title": "Already Expired",
+            "content": "Should not count as live.",
+            "status": "published",
+            "expires_at": (now - timedelta(hours=2)).isoformat(),
+        },
+    )
+    assert client.get("/api/v1/announcements").json()["announcements"] == []
+    assert client.get("/api/v1/admin/overview", headers=adm_hdr).json()["counts"]["published_announcements"] == 0
+
+    # Transition scheduled -> published auto-clears scheduled_for; explicit "" clears expires_at
+    upd = client.patch(
+        f"/api/v1/admin/announcements/{ann_id}",
+        headers=adm_hdr,
+        json={"status": "published", "expires_at": ""},
+    )
+    assert upd.status_code == 200
+    all_anns = client.get("/api/v1/admin/announcements", headers=adm_hdr).json()["announcements"]
+    updated_row = next(a for a in all_anns if a["id"] == ann_id)
+    assert updated_row["scheduled_for"] is None
+    assert updated_row["expires_at"] is None
+    assert client.get("/api/v1/admin/overview", headers=adm_hdr).json()["counts"]["published_announcements"] == 1
+    assert len(client.get("/api/v1/announcements").json()["announcements"]) == 1
+
+    # AUD-10: Invalid priority returns 422; notes-only update does NOT write duplicate RequestHistory row
+    req_res = client.post(
+        "/api/v1/requests",
+        json={
+            "requester_name": "History Tester",
+            "requester_email": "hist@example.edu",
+            "request_type": "feature_request",
+            "subject": "Test metadata update",
+            "details": "Verifying history rows are not duplicated on note saves.",
+        },
+    )
+    req_id = req_res.json()["request_id"]
+    assert client.patch(f"/api/v1/admin/requests/{req_id}", headers=adm_hdr, json={"priority": "urgent"}).status_code == 422
+    assert client.patch(
+        f"/api/v1/admin/requests/{req_id}",
+        headers=adm_hdr,
+        json={"priority": "high", "internal_notes": "Saved note only"},
+    ).status_code == 200
+    detail = client.get(f"/api/v1/admin/requests/{req_id}", headers=adm_hdr).json()
+    assert detail["request"]["priority"] == "high"
+    assert detail["request"]["internal_notes"] == "Saved note only"
+    assert len(detail["history"]) == 1
+
+    # AUD-04/05/06: LaTeX -> Unicode, grounding check, and safe Gemini response handling
+    cleaned = _latex_to_unicode(r"Bell state is $\frac{|00\rangle + |11\rangle}{\sqrt{2}}$ with $\theta = \pi/2$")
+    assert "$" not in cleaned
+    assert r"\frac" not in cleaned
+    assert "⟨" not in cleaned
+    assert "⟩" in cleaned and "√2" in cleaned and "π/2" in cleaned
+
+    assert _verify_live_response_grounding("The simulator returned 512 shots of |00⟩.", None) is False
+    assert _verify_live_response_grounding("Ideal superposition has 50% |0⟩ and 50% |1⟩.", None) is True
+    assert _verify_live_response_grounding("Measured 1024 shots.", {"shots": 512, "counts": {"00": 256, "11": 256}}) is False
+    assert _verify_live_response_grounding("Measured 512 shots.", {"shots": 512, "counts": {"00": 256, "11": 256}}) is True
+
+    # Gemini promptFeedback.blockReason falls back gracefully to offline_grounded
+    mock_blocked = MagicMock()
+    mock_blocked.raise_for_status = MagicMock()
+    mock_blocked.json = MagicMock(return_value={"promptFeedback": {"blockReason": "SAFETY"}})
+
+    mock_max_tok = MagicMock()
+    mock_max_tok.raise_for_status = MagicMock()
+    mock_max_tok.json = MagicMock(
+        return_value={
+            "candidates": [
+                {
+                    "finishReason": "MAX_TOKENS",
+                    "content": {"parts": [{"text": r"Superposition is $\frac{|0\rangle+|1\rangle}{\sqrt{2}}$"}]},
+                }
+            ]
+        }
+    )
+
+    class _FakeAsyncClient:
+        def __init__(self, resp):
+            self._resp = resp
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, *args, **kwargs):
+            return self._resp
+
+    with patch.object(get_settings(), "llm_provider", "gemini"), \
+         patch.object(get_settings(), "llm_api_key", "fake-test-key"), \
+         patch.object(get_settings(), "llm_model", "gemini-3.5-flash-lite"):
+        with patch("app.quantum.mentor.httpx.AsyncClient", return_value=_FakeAsyncClient(mock_blocked)):
+            fb = asyncio.run(generate_mentor_response("Explain superposition"))
+            assert fb["mode"] == "offline_grounded"
+            assert "Unavailable" in fb["mode_label"]
+
+        with patch("app.quantum.mentor.httpx.AsyncClient", return_value=_FakeAsyncClient(mock_max_tok)):
+            ok = asyncio.run(generate_mentor_response("Explain superposition"))
+            assert ok["mode"] == "live_llm"
+            assert "$" not in ok["answer"]
+            assert "maximum output length" in ok["answer"]

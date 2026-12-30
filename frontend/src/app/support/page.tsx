@@ -49,12 +49,17 @@ export default function SupportPage() {
   }, []);
 
   useEffect(() => {
-    const user = getStoredUser();
-    if (user) {
-      setName(user.full_name || "");
-      setEmail(user.email || "");
-    }
-    void loadMine();
+    const syncAuth = () => {
+      const user = getStoredUser();
+      if (user) {
+        setName((prev) => prev || user.full_name || "");
+        setEmail((prev) => prev || user.email || "");
+      }
+      void loadMine();
+    };
+    syncAuth();
+    window.addEventListener("qlearn-auth-changed", syncAuth);
+    return () => window.removeEventListener("qlearn-auth-changed", syncAuth);
   }, [loadMine]);
 
   const handleSubmit = async (e: React.FormEvent) => {

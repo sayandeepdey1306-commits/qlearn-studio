@@ -99,6 +99,12 @@ function ResetPasswordForm() {
             {loading ? "Updating password..." : "Reset Password"}
           </button>
         </form>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4 text-xs text-ink-muted">
+          <Link href="/auth" className="hover:text-accent">Back to Sign In</Link>
+          <Link href="/forgot-password" className="hover:text-accent">Request new code</Link>
+          <Link href="/support" className="hover:text-accent">Contact Support</Link>
+        </div>
       </div>
     </div>
   );

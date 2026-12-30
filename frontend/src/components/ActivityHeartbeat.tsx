@@ -23,16 +23,23 @@ export default function ActivityHeartbeat() {
       if (document.visibilityState === "visible") ping();
     };
     document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("qlearn-auth-changed", ping);
     return () => {
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("qlearn-auth-changed", ping);
     };
   }, []);
 
   useEffect(() => {
-    const consent = getCookieConsent();
-    if (!consent || !consent.analytics) return;
-    api.trackAnalytics("page_view", pathname || "/").catch(() => undefined);
+    const track = () => {
+      const consent = getCookieConsent();
+      if (!consent || !consent.analytics) return;
+      api.trackAnalytics("page_view", pathname || "/").catch(() => undefined);
+    };
+    track();
+    window.addEventListener("qlearn-consent-changed", track);
+    return () => window.removeEventListener("qlearn-consent-changed", track);
   }, [pathname]);
 
   return null;

@@ -9,7 +9,7 @@ function AuthPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [mode, setMode] = useState<"login" | "register">("login");
-  const [providers, setProviders] = useState({ google: false, github: false, email_recovery: false });
+  const [providers, setProviders] = useState<{ google: boolean; github: boolean; email_recovery: boolean } | null>(null);
 
   useEffect(() => {
     if (searchParams.get("mode") === "register") {
@@ -19,7 +19,10 @@ function AuthPageContent() {
     if (oauthErr) {
       setError(`External sign-in could not be completed (${oauthErr.replace(/_/g, " ")}).`);
     }
-    api.getOAuthProviders().then(setProviders).catch(() => undefined);
+    api
+      .getOAuthProviders()
+      .then(setProviders)
+      .catch(() => setProviders({ google: false, github: false, email_recovery: false }));
   }, [searchParams]);
 
   const [email, setEmail] = useState("");
@@ -63,48 +66,54 @@ function AuthPageContent() {
           </p>
         </div>
 
-        {/* Real OAuth 2.0 PKCE buttons (never simulated) */}
+        {/* Real OAuth 2.0 PKCE buttons (never simulated, no unconfigured flash while loading) */}
         <div className="mb-5 space-y-2">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {providers.google ? (
-              <a
-                href={`/api/v1/auth/oauth/google/start?mode=${mode}`}
-                className="sci-btn-secondary py-2 text-xs"
-              >
-                Continue with Google
-              </a>
-            ) : (
-              <button
-                type="button"
-                disabled
-                title="Requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the backend"
-                className="sci-btn-secondary py-2 text-xs"
-              >
-                Google (unconfigured)
-              </button>
-            )}
-            {providers.github ? (
-              <a
-                href={`/api/v1/auth/oauth/github/start?mode=${mode}`}
-                className="sci-btn-secondary py-2 text-xs"
-              >
-                Continue with GitHub
-              </a>
-            ) : (
-              <button
-                type="button"
-                disabled
-                title="Requires GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET on the backend"
-                className="sci-btn-secondary py-2 text-xs"
-              >
-                GitHub (unconfigured)
-              </button>
-            )}
-          </div>
-          {!providers.google && !providers.github && (
-            <p className="text-[11px] text-ink-subtle">
-              Google and GitHub sign-in activate automatically once OAuth credentials are added to server environment variables.
-            </p>
+          {providers === null ? (
+            <p className="py-2 text-center text-xs text-ink-subtle">Checking sign-in providers...</p>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {providers.google ? (
+                  <a
+                    href={`/api/v1/auth/oauth/google/start?mode=${mode}`}
+                    className="sci-btn-secondary py-2 text-xs"
+                  >
+                    Continue with Google
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    title="Requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the backend"
+                    className="sci-btn-secondary py-2 text-xs"
+                  >
+                    Google (unconfigured)
+                  </button>
+                )}
+                {providers.github ? (
+                  <a
+                    href={`/api/v1/auth/oauth/github/start?mode=${mode}`}
+                    className="sci-btn-secondary py-2 text-xs"
+                  >
+                    Continue with GitHub
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    title="Requires GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET on the backend"
+                    className="sci-btn-secondary py-2 text-xs"
+                  >
+                    GitHub (unconfigured)
+                  </button>
+                )}
+              </div>
+              {!providers.google && !providers.github && (
+                <p className="text-[11px] text-ink-subtle">
+                  Google and GitHub sign-in activate automatically once OAuth credentials are added to server environment variables.
+                </p>
+              )}
+            </>
           )}
         </div>
 
