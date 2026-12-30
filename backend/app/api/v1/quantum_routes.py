@@ -1,7 +1,9 @@
 """Quantum endpoints: Simulations, Saved Circuits CRUD, Safe Code Lab, Algorithms, and QT Mentor."""
 
+import json
 from typing import Any, Dict, List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StrictInt
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -27,7 +29,7 @@ from app.quantum.algorithms import (
 from app.quantum.circuit_ir import CircuitIR, SimulationRequest
 from app.quantum.code_parser import CodeParseError, parse_qiskit_dsl
 from app.quantum.impact_qaoa import IMPACT_SCENARIOS, get_impact_scenario, solve_impact_scenario_qaoa
-from app.quantum.mentor import explain_parse_error, generate_mentor_response
+from app.quantum.mentor import explain_parse_error, generate_mentor_response, stream_mentor_response
 from app.quantum.simulator import SimulatorBusyError, run_simulation
 
 router = APIRouter(tags=["Quantum"])
@@ -487,13 +489,11 @@ class MentorChatRequest(BaseModel):
     language: str = Field(default="en", max_length=16)
 
 
-@router.post("/mentor/chat")
-async def mentor_chat(
+async def _prepare_mentor_context(
     payload: MentorChatRequest,
-    current_user: Optional[User] = Depends(get_optional_user),
-    db: Session = Depends(get_db),
+    current_user: Optional[User],
+    db: Session,
 ):
-    settings = get_settings()
     level = payload.learner_level or (current_user.learner_level if current_user else "beginner")
     if level not in {"beginner", "intermediate", "advanced"}:
         level = "beginner"
@@ -523,8 +523,6 @@ async def mentor_chat(
     sim_result: Optional[Dict[str, Any]] = None
     if payload.simulation_id:
         rec = db.query(SimulationRecord).filter(SimulationRecord.id == payload.simulation_id).first()
-        # Strict isolation: authenticated users may only read their own simulation records;
-        # anonymous callers cannot probe user-owned simulation records.
         if rec and (
             (current_user is not None and rec.user_id == current_user.id)
             or (rec.user_id is None and current_user is None)
@@ -545,6 +543,45 @@ async def mentor_chat(
     if lang not in _VALID_MENTOR_LANGUAGES:
         lang = "en"
 
+    return level, lesson_title, validated_ir, sim_result, validation_error, lang
+
+
+def _save_mentor_conversation(
+    db: Session,
+    settings: Any,
+    current_user: Optional[User],
+    question: str,
+    lesson_slug: Optional[str],
+    validated_ir: Optional[CircuitIR],
+    reply: Dict[str, Any],
+) -> None:
+    if current_user is None:
+        _prune_anonymous_rows(db, MentorConversation, settings.max_anon_records)
+    conv = MentorConversation(
+        user_id=current_user.id if current_user else None,
+        question=question,
+        response=reply["answer"],
+        mode=reply["mode"],
+        context_summary={
+            "lesson_slug": lesson_slug,
+            "has_circuit": validated_ir is not None,
+            "grounded_on_simulation": reply["grounded_on_simulation"],
+        },
+    )
+    db.add(conv)
+    db.commit()
+
+
+@router.post("/mentor/chat")
+async def mentor_chat(
+    payload: MentorChatRequest,
+    current_user: Optional[User] = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    settings = get_settings()
+    level, lesson_title, validated_ir, sim_result, validation_error, lang = await _prepare_mentor_context(
+        payload, current_user, db
+    )
     reply = await generate_mentor_response(
         question=payload.question,
         learner_level=level,
@@ -555,25 +592,51 @@ async def mentor_chat(
         language=lang,
     )
     reply["language"] = lang
+    _save_mentor_conversation(db, settings, current_user, payload.question, payload.lesson_slug, validated_ir, reply)
+    return reply
 
-    if current_user is None:
-        _prune_anonymous_rows(db, MentorConversation, settings.max_anon_records)
 
-    conv = MentorConversation(
-        user_id=current_user.id if current_user else None,
-        question=payload.question,
-        response=reply["answer"],
-        mode=reply["mode"],
-        context_summary={
-            "lesson_slug": payload.lesson_slug,
-            "has_circuit": validated_ir is not None,
-            "grounded_on_simulation": reply["grounded_on_simulation"],
+@router.post("/mentor/stream")
+async def mentor_stream(
+    payload: MentorChatRequest,
+    current_user: Optional[User] = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    settings = get_settings()
+    level, lesson_title, validated_ir, sim_result, validation_error, lang = await _prepare_mentor_context(
+        payload, current_user, db
+    )
+
+    async def event_stream():
+        try:
+            async for event_type, data in stream_mentor_response(
+                question=payload.question,
+                learner_level=level,
+                lesson_title=lesson_title,
+                circuit=validated_ir,
+                simulation_result=sim_result,
+                validation_error=validation_error,
+                language=lang,
+            ):
+                if event_type == "done":
+                    try:
+                        _save_mentor_conversation(
+                            db, settings, current_user, payload.question, payload.lesson_slug, validated_ir, data
+                        )
+                    except Exception:
+                        db.rollback()
+                yield f"event: {event_type}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+        except Exception:
+            yield f"event: error\ndata: {json.dumps({'detail': 'Streaming interrupted.'})}\n\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Accel-Buffering": "no",
         },
     )
-    db.add(conv)
-    db.commit()
-
-    return reply
 
 
 @router.get("/mentor/history")

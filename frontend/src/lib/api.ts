@@ -317,19 +317,148 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  askMentor: (body: {
-    question: string;
-    learner_level?: string;
-    lesson_slug?: string;
-    circuit_ir?: CircuitIR;
-    simulation_id?: string;
-    run_if_missing?: boolean;
-    language?: MentorLanguage;
-  }) =>
-    apiFetch<MentorResponse>("/api/v1/mentor/chat", {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
+  askMentor: (
+    body: {
+      question: string;
+      learner_level?: string;
+      lesson_slug?: string;
+      circuit_ir?: CircuitIR;
+      simulation_id?: string;
+      run_if_missing?: boolean;
+      language?: MentorLanguage;
+    },
+    signal?: AbortSignal
+  ) =>
+    apiFetch<MentorResponse>(
+      "/api/v1/mentor/chat",
+      {
+        method: "POST",
+        signal,
+        body: JSON.stringify(body),
+      },
+      35000
+    ),
+  streamMentor: async (
+    body: {
+      question: string;
+      learner_level?: string;
+      lesson_slug?: string;
+      circuit_ir?: CircuitIR;
+      simulation_id?: string;
+      run_if_missing?: boolean;
+      language?: MentorLanguage;
+    },
+    handlers: {
+      signal?: AbortSignal;
+      onMeta?: (meta: { mode: string; mode_label: string }) => void;
+      onDelta?: (chunk: string) => void;
+      onDone: (res: MentorResponse) => void;
+    }
+  ): Promise<void> => {
+    const controller = new AbortController();
+    let timedOut = false;
+    let callerAborted = false;
+    const onCallerAbort = () => {
+      callerAborted = true;
+      controller.abort();
+    };
+    if (handlers.signal) {
+      if (handlers.signal.aborted) {
+        throw new ApiError("Request cancelled.", 0, { errorCode: "USER_ABORTED" });
+      }
+      handlers.signal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 35000);
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/mentor/stream`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+        credentials: "include",
+        signal: controller.signal,
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        let msg = `Request failed (${res.status})`;
+        try {
+          const j = await res.json();
+          if (typeof j?.detail === "string") msg = j.detail;
+        } catch {
+          // ignore parse error
+        }
+        throw new ApiError(msg, res.status);
+      }
+      const ctype = res.headers.get("content-type") || "";
+      if (!res.body || !ctype.includes("text/event-stream")) {
+        throw new ApiError("Streaming unavailable.", 502, { errorCode: "STREAM_UNSUPPORTED" });
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let gotDone = false;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const blocks = buffer.split(/\r?\n\r?\n/);
+        buffer = blocks.pop() ?? "";
+        for (const block of blocks) {
+          let eventType = "message";
+          const dataLines: string[] = [];
+          for (const rawLine of block.split(/\r?\n/)) {
+            if (rawLine.startsWith("event:")) {
+              eventType = rawLine.slice(6).trim();
+            } else if (rawLine.startsWith("data:")) {
+              dataLines.push(rawLine.slice(5).trim());
+            }
+          }
+          if (dataLines.length === 0) continue;
+          const payloadStr = dataLines.join("\n");
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(payloadStr);
+          } catch {
+            continue;
+          }
+          if (eventType === "meta" && handlers.onMeta && parsed && typeof parsed === "object") {
+            handlers.onMeta(parsed as { mode: string; mode_label: string });
+          } else if (eventType === "delta" && handlers.onDelta && typeof parsed === "string") {
+            handlers.onDelta(parsed);
+          } else if (eventType === "done" && parsed && typeof parsed === "object") {
+            gotDone = true;
+            handlers.onDone(parsed as MentorResponse);
+          } else if (eventType === "error") {
+            const detail =
+              parsed && typeof parsed === "object" && "detail" in parsed
+                ? String((parsed as { detail: unknown }).detail)
+                : "Streaming interrupted.";
+            throw new ApiError(detail, 502, { errorCode: "STREAM_ERROR" });
+          }
+        }
+      }
+      if (!gotDone) {
+        throw new ApiError("Stream closed before completion.", 502, { errorCode: "STREAM_INCOMPLETE" });
+      }
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      if (err instanceof DOMException && err.name === "AbortError") {
+        if (callerAborted && !timedOut) {
+          throw new ApiError("Request cancelled.", 0, { errorCode: "USER_ABORTED" });
+        }
+        throw new ApiError("Request timed out. Please retry.", 408, { errorCode: "TIMEOUT" });
+      }
+      throw new ApiError("Unable to reach QLearn AI backend. Check your connection.", 0, {
+        errorCode: "NETWORK_ERROR",
+      });
+    } finally {
+      clearTimeout(timer);
+      if (handlers.signal) {
+        handlers.signal.removeEventListener("abort", onCallerAbort);
+      }
+    }
+  },
   getMentorHistory: (limit = 15) =>
     apiFetch<{
       history: {

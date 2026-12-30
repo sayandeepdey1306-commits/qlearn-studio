@@ -103,7 +103,9 @@ class Settings(BaseSettings):
     llm_api_key: str = os.getenv("LLM_API_KEY", "")
     llm_model: str = os.getenv("LLM_MODEL", "gemini-2.0-flash")
     llm_base_url: str = os.getenv("LLM_BASE_URL", "")
-    llm_timeout_seconds: float = float(os.getenv("LLM_TIMEOUT_SECONDS", "20.0"))
+    llm_timeout_seconds: float = float(os.getenv("LLM_TIMEOUT_SECONDS", "30.0"))
+    llm_max_output_tokens: int = int(os.getenv("LLM_MAX_OUTPUT_TOKENS", "1200"))
+    llm_thinking_level: str = os.getenv("LLM_THINKING_LEVEL", "MINIMAL")
 
     # Demo educator seeding (development/test ONLY — never seeded in production)
     demo_instructor_password: str = os.getenv("DEMO_INSTRUCTOR_PASSWORD", "InstructorDemo2026!")
