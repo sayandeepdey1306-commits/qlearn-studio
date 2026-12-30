@@ -39,16 +39,6 @@ export default function OverviewPage() {
       {/* Section 1: Hero + Metric Strip */}
       <section className="flex flex-col justify-between gap-6 border-b border-line pb-8 lg:flex-row lg:items-end">
         <div className="max-w-2xl space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-2 rounded-md border border-line-strong bg-surface/80 px-2.5 py-1 text-[11px] font-medium text-ink-muted">
-              <span className="h-1.5 w-1.5 rounded-full bg-accent shadow-[0_0_8px_rgba(56,189,248,0.85)]" />
-              <span className="font-mono">Qiskit Aer 0.18.4 · Cryo-Sim Engine</span>
-            </div>
-            <div className="inline-flex items-center gap-1.5 rounded-md border border-gold/30 bg-gold-soft px-2.5 py-1 font-mono text-[11px] font-medium text-gold">
-              Neon Postgres · Cloud Live
-            </div>
-          </div>
-
           <h1 className="text-3xl font-semibold leading-[1.12] tracking-[-0.03em] text-ink sm:text-[42px]">
             Quantum learning, built like a{" "}
             <span className="bg-gradient-to-r from-[#00BFFF] via-[#8A2BE2] to-[#00FF7F] bg-clip-text text-transparent">
